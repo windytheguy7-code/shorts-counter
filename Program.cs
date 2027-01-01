@@ -35,17 +35,26 @@ public class Short
     public long? Comments { get; set; }   // null = not known
 }
 
+// Shorts and full-length videos are kept as two separate sets, each with its own totals and skyline.
+public class VideoSet
+{
+    public string Unit, Prefix, File, Link, Light, Glow, Empty;
+    public List<Short> Items = new List<Short>();
+    public bool Loaded, Lit;     // Loaded = YouTube has answered for this channel
+    public string Lead = "";     // what most titles start with
+}
+
 public class ApiException : Exception { public readonly int Code; public ApiException(string m, int code = 0) : base(m) { Code = code; } }
 
 public static partial class Data
 {
-    // "UUSH" + the channel id without "UC" is YouTube's Shorts-only playlist.
-    static string Playlist { get { return "UUSH" + ChannelId.Substring(2); } }
+    // YouTube keeps hidden playlists per kind: "UUSH" (Shorts) or "UULF" (full-length videos) + the channel id without "UC".
+    static string Playlist(VideoSet v) { return v.Prefix + ChannelId.Substring(2); }
     public static string FeedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=";
     public const int FeedLimit = 15;
     public static string Dir = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ShortsCounter");
     static string KeyFile { get { return IOPath.Combine(Dir, "key.bin"); } }
-    static string CacheFile { get { return IOPath.Combine(Dir, "shorts.json"); } }
+    static string CacheFile(VideoSet v) { return IOPath.Combine(Dir, v.File); }
     public static string ApiUrl = "https://www.googleapis.com/youtube/v3/";
     static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -60,24 +69,24 @@ public static partial class Data
         if (key == null) File.Delete(KeyFile);
         else File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
     }
-    public static List<Short> LoadCache()
+    public static List<Short> LoadCache(VideoSet v)
     {
-        try { return new JavaScriptSerializer().Deserialize<List<Short>>(File.ReadAllText(CacheFile)) ?? new List<Short>(); }
+        try { return new JavaScriptSerializer().Deserialize<List<Short>>(File.ReadAllText(CacheFile(v))) ?? new List<Short>(); }
         catch (Exception) { return new List<Short>(); }
     }
-    public static void SaveCache(List<Short> s)
+    public static void SaveCache(VideoSet v)
     {
-        try { Directory.CreateDirectory(Dir); File.WriteAllText(CacheFile, new JavaScriptSerializer().Serialize(s)); }
+        try { Directory.CreateDirectory(Dir); File.WriteAllText(CacheFile(v), new JavaScriptSerializer().Serialize(v.Items)); }
         catch (IOException) { }
     }
 
-    public static void ClearCache() { try { File.Delete(CacheFile); } catch (IOException) { } }
+    public static void ClearCache(VideoSet v) { try { File.Delete(CacheFile(v)); } catch (IOException) { } }
 
-    public static async Task<List<Short>> FromFeed()
+    public static async Task<List<Short>> FromFeed(VideoSet v)
     {
-        using (var res = await Http.GetAsync(FeedUrl + Playlist))
+        using (var res = await Http.GetAsync(FeedUrl + Playlist(v)))
         {
-            if (res.StatusCode == HttpStatusCode.NotFound) return new List<Short>();   // the channel has no Shorts
+            if (res.StatusCode == HttpStatusCode.NotFound) return new List<Short>();   // the channel has none of these
             res.EnsureSuccessStatusCode();
             return ParseFeed(await res.Content.ReadAsStringAsync());
         }
@@ -131,13 +140,13 @@ public static partial class Data
         }
         catch (Exception) { return "YouTube returned error " + code + "."; }
     }
-    public static async Task<List<Short>> FromApi(string key)
+    public static async Task<List<Short>> FromApi(VideoSet v, string key)
     {
         var ids = new List<string>(); string page = null;
         do
         {
             Dictionary<string, object> d;
-            try { d = await Api("playlistItems?part=contentDetails&maxResults=50&playlistId=" + Playlist + (page == null ? "" : "&pageToken=" + page), key); }
+            try { d = await Api("playlistItems?part=contentDetails&maxResults=50&playlistId=" + Playlist(v) + (page == null ? "" : "&pageToken=" + page), key); }
             catch (ApiException x) { if (x.Code == 404) return new List<Short>(); throw; }   // the channel has no Shorts
             foreach (Dictionary<string, object> i in (IEnumerable)d["items"])
                 ids.Add((string)((Dictionary<string, object>)i["contentDetails"])["videoId"]);
@@ -178,13 +187,19 @@ public partial class App
 {
     readonly Window w = (Window)Load("Window.xaml");
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-    List<Short> shorts = Data.LoadCache();
+    readonly VideoSet shorts = new VideoSet { Unit = "Short", Prefix = "UUSH", File = "shorts.json", Link = "https://www.youtube.com/shorts/", Light = "#6FF3FF", Glow = "#25D8F5",
+        Empty = "No public Shorts on this channel yet. Your first one will build the first tower." };
+    readonly VideoSet videos = new VideoSet { Unit = "video", Prefix = "UULF", File = "videos.json", Link = "https://www.youtube.com/watch?v=", Light = "#FFD27A", Glow = "#FFAE2B",
+        Empty = "No full-length videos on this channel yet. Shorts and live streams aren't counted here." };
+    VideoSet view;   // the skyline on screen
+    IEnumerable<VideoSet> Sets { get { yield return shorts; yield return videos; } }
+    bool OnComments { get { return Get<RadioButton>("CommentsTab").IsChecked == true; } }
     string key = Data.Start();   // null = public numbers only, without comments
-    bool choosing, loaded;   // loaded = YouTube has answered for this channel
+    bool choosing;
     string message = "Getting your numbers";
     DateTime next = DateTime.MinValue, nextApi = DateTime.MinValue, lastApi = DateTime.MinValue;
     DateTime last = DateTime.Now;
-    bool busy, lit;
+    bool busy;
     readonly bool motion = SystemParameters.ClientAreaAnimation;   // off when Windows animations are off
     readonly Dictionary<string, long> shown = new Dictionary<string, long>();
 
@@ -213,12 +228,18 @@ public partial class App
         Get<Button>("Close").Click += (s, e) => w.Close();
         // A maximized frameless window hangs over the screen edge by its border, so pad it back.
         w.StateChanged += (s, e) => Get<Grid>("Root").Margin = new Thickness(w.WindowState == WindowState.Maximized ? 7 : 0);
+        Get<ScrollViewer>("StreetView").PreviewMouseWheel += (s, e) => { var v = (ScrollViewer)s; v.ScrollToHorizontalOffset(v.HorizontalOffset - e.Delta); e.Handled = true; };
         Get<Canvas>("Floor").SizeChanged += (s, e) => DrawFloor();
-        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowComments(); if (comments == null && key != null && shorts.Count > 0) { var ignore = LoadComments(); } };
+        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowTotals(); ShowComments(); if (comments == null && key != null && Sets.Any(v => v.Items.Count > 0)) { var ignore = LoadComments(); } };
         Get<RadioButton>("CommentsTab").Unchecked += (s, e) => Get<Grid>("CommentsPage").Visibility = Visibility.Collapsed;
+        view = shorts;
+        Get<RadioButton>("SkylineTab").Checked += (s, e) => { view = shorts; Show(); };
+        Get<RadioButton>("VideosTab").Checked += (s, e) => { view = videos; Show(); };
+        foreach (var v in Sets) v.Items = Data.LoadCache(v);
+        if (args.Contains("--videos")) Get<RadioButton>("VideosTab").IsChecked = true;
         if (args.Contains("--comments")) Get<RadioButton>("CommentsTab").IsChecked = true;
         ShowPage();
-        if (shorts.Count > 0) Show();
+        Show();
         Get<Button>("Refresh").Click += async (s, e) => await Update(true);
         Get<Button>("UseChannel").Click += async (s, e) => await UseChannel();
         Get<Button>("Back").Click += (s, e) => { choosing = false; ShowPage(); };
@@ -278,30 +299,34 @@ public partial class App
         busy = true;
         string channel = Data.ChannelId;
         Get<Button>("Refresh").IsEnabled = false;
-        bool live = false; string problem = null;
-        try
+        bool useApi = ApiDue(asked), live = false, failed = false; string problem = null;
+        if (useApi)
+        {
+            lastApi = DateTime.Now;
+            nextApi = lastApi.AddMinutes(15 * Math.Max(1, Sets.Sum(v => v.Items.Count) / 200));
+        }
+        foreach (var v in Sets)
         {
             List<Short> got = null;
-            if (ApiDue(asked))
+            try
             {
-                lastApi = DateTime.Now;
-                nextApi = lastApi.AddMinutes(15 * Math.Max(1, shorts.Count / 200));
-                try { got = await Data.FromApi(key); live = true; }
-                catch (ApiException x) { problem = "Some numbers may be out of date. " + (x.Message.IndexOf("quota", StringComparison.OrdinalIgnoreCase) >= 0 ? "This app has used up its YouTube allowance for today. It resets at midnight Pacific time." : x.Message); }
+                if (useApi && problem == null)
+                {
+                    try { got = await Data.FromApi(v, key); live = true; }
+                    catch (ApiException x) { problem = "Some numbers may be out of date. " + (x.Message.IndexOf("quota", StringComparison.OrdinalIgnoreCase) >= 0 ? "This app has used up its YouTube allowance for today. It resets at midnight Pacific time." : x.Message); }
+                }
+                if (got == null) got = key != null && problem == null && v.Loaded && v.Items.Count == 0 ? new List<Short>() : Data.Merge(await Data.FromFeed(v), v.Items);
             }
-            if (got == null) got = key != null && shorts.Count == 0 && problem == null ? new List<Short>() : Data.Merge(await Data.FromFeed(), shorts);
+            catch (Exception) { failed = true; }   // one list failing must not hide the other
             if (channel != Data.ChannelId) { busy = false; Get<Button>("Refresh").IsEnabled = true; nextApi = DateTime.MinValue; await Update(true); return; }
-            shorts = got.OrderByDescending(s => s.Published).ToList();
-            Data.SaveCache(shorts);
-            loaded = true;
-            Show();
-            if (live && (!Data.Shared || Get<RadioButton>("CommentsTab").IsChecked == true)) await LoadComments(); else { if (problem != null) commentProblem = problem; ShowComments(); }
-            message = problem ?? "Updated at " + DateTime.Now.ToString("t") + ".";
+            if (got == null) continue;
+            v.Items = got.OrderByDescending(s => s.Published).ToList();
+            v.Loaded = true;
+            Data.SaveCache(v);
         }
-        catch (Exception)
-        {
-            message = "YouTube isn't answering right now. " + (shorts.Count > 0 ? "Showing the last saved numbers." : "The app keeps trying.");
-        }
+        Show();
+        if (live && (!Data.Shared || OnComments)) await LoadComments(); else { if (problem != null) commentProblem = problem; ShowComments(); }
+        message = problem ?? (failed ? "YouTube isn't answering right now. " + (Sets.Any(v => v.Items.Count > 0) ? "Showing the last saved numbers." : "The app keeps trying.") : "Updated at " + DateTime.Now.ToString("t") + ".");
         last = DateTime.Now;
         next = last.AddSeconds(live && !Data.Shared ? 60 : 300);
         busy = false;
@@ -317,32 +342,39 @@ public partial class App
         ((ScaleTransform)Get<Rectangle>("Countdown").RenderTransform).ScaleX = part;
     }
 
-    void Show()
+    void Show() { ShowTotals(); ShowStreet(); }
+
+    // The Comments tab covers both kinds, so its totals do too, and the label says so.
+    void ShowTotals()
     {
-        if (!loaded && shorts.Count == 0)   // unknown is not the same as zero
+        var sets = OnComments ? Sets.Where(v => v.Items.Count > 0).ToList() : new List<VideoSet> { view };
+        var items = sets.SelectMany(v => v.Items).ToList();
+        if (items.Count == 0 && !(OnComments ? Sets.All(v => v.Loaded) : view.Loaded))   // unknown is not the same as zero
         {
+            shown.Clear();
             foreach (var n in new[] { "Views", "Likes", "Comments" }) Text(n, "…");
-            Text("ViewsLabel", "views"); Text("Scale", ""); Get<StackPanel>("Street").Children.Clear();
+            Text("ViewsLabel", "views");
             return;
         }
-        Count("Views", shorts.Sum(s => s.Views));
-        Text("ViewsLabel", "views on " + N(shorts.Count, "Short"));
-        Count("Likes", shorts.Sum(s => s.Likes ?? 0));
-        bool known = shorts.Any(s => s.Comments != null);
-        if (known) Count("Comments", shorts.Sum(s => s.Comments ?? 0)); else { shown.Remove("Comments"); Text("Comments", "–"); }
+        Count("Views", items.Sum(s => s.Views));
+        Text("ViewsLabel", "views on " + (sets.Count == 0 ? "0 Shorts" : string.Join(" and ", sets.Select(v => N(v.Items.Count, v.Unit)))));
+        Count("Likes", items.Sum(s => s.Likes ?? 0));
+        if (items.Count == 0 || items.Any(s => s.Comments != null)) Count("Comments", items.Sum(s => s.Comments ?? 0)); else { shown.Remove("Comments"); Text("Comments", "–"); }
+    }
 
-        long max = shorts.Count == 0 ? 0 : shorts.Max(s => s.Views), per = 1;
+    void ShowStreet()
+    {
+        var items = view.Items; var street = Get<StackPanel>("Street");
+        street.Children.Clear();
+        if (items.Count == 0) { Text("Scale", view.Loaded ? view.Empty : ""); return; }
+        int towers = Math.Min(items.Count, 60);   // totals still count every one
+        long max = items.Take(towers).Max(s => s.Views), per = 1;
         int[] steps = { 1, 2, 5 };
         for (int i = 0; max > per * 40; i++) per = steps[(i + 1) % 3] * (long)Math.Pow(10, (i + 1) / 3);
-        int towers = Math.Min(shorts.Count, 60);   // totals still count every Short
-        if (shorts.Count == 0) Text("Scale", "No public Shorts on this channel yet. Your first one will build the first tower.");
-        else Text("Scale", "Each lit window is " + N(per, "view") + "." + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (shorts.Count >= Data.FeedLimit ? " It only lists your newest 15 Shorts." : "") : "") + (towers < shorts.Count ? " Showing your newest 60 towers." : ""));
-        FindLead();
-
-        var street = Get<StackPanel>("Street");
-        street.Children.Clear();
-        for (int i = 0; i < towers; i++) street.Children.Add(House(shorts[i], per, i));
-        lit = true;
+        Text("Scale", "Each lit window is " + N(per, "view") + "." + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (items.Count >= Data.FeedLimit ? " It only lists your newest 15 " + view.Unit + "s." : "") : "") + (towers < items.Count ? " Showing your newest 60 towers." : ""));
+        foreach (var v in Sets) FindLead(v);
+        for (int i = 0; i < towers; i++) street.Children.Add(House(view, items[i], per, i));
+        view.Lit = true;
     }
 
     // Roll a total from the number on screen to the new one.
@@ -373,7 +405,7 @@ public partial class App
         for (double y = 7, step = 7; y < h; step *= 1.45, y += step) line(0, y, wd, y);
     }
 
-    Button House(Short s, long per, int index)
+    Button House(VideoSet v, Short s, long per, int index)
     {
         int on = (int)((s.Views + per - 1) / per), rows = Math.Max(1, (on + 3) / 4);
         var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(7, 8, 7, 6) };
@@ -384,17 +416,17 @@ public partial class App
             cell.Children.Add(new Rectangle { Fill = Hex("#307F6FE0") });
             if (fromGround < on)
             {
-                var light = new Rectangle { Fill = Hex("#6FF3FF") };
+                var light = new Rectangle { Fill = Hex(v.Light) };
                 cell.Children.Add(light);
-                if (motion && !lit)
+                if (motion && !v.Lit)
                     light.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
                     { BeginTime = TimeSpan.FromMilliseconds(Math.Min(index, 10) * 70 + fromGround * 28), FillBehavior = FillBehavior.HoldEnd });
-                if (motion && !lit) light.Opacity = 0;
+                if (motion && !v.Lit) light.Opacity = 0;
             }
             grid.Children.Add(cell);
         }
         // Blur is costly, so only the newest towers glow.
-        if (index < 30) grid.Effect = new DropShadowEffect { Color = Color.FromRgb(0x25, 0xD8, 0xF5), BlurRadius = 12, ShadowDepth = 0 };
+        if (index < 30) grid.Effect = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString(v.Glow), BlurRadius = 12, ShadowDepth = 0 };
 
         var building = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Width = 96 };
         building.Children.Add(new Rectangle { Width = 2, Height = 22, Fill = Hex("#FF7FD6"), Margin = new Thickness(0, 0, 24, 0), HorizontalAlignment = HorizontalAlignment.Right });
@@ -414,7 +446,7 @@ public partial class App
             OpacityMask = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(130, 0, 0, 0), 90)
         };
 
-        string title = ShortTitle(s.Title);
+        string title = ShortTitle(s.Title, v.Lead);
         var info = new StackPanel { Height = 230 };
         info.Children.Add(mirror);
         info.Children.Add(new TextBlock { Text = N(s.Views, "view"), Foreground = Hex("#B9F9FF"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
@@ -426,19 +458,18 @@ public partial class App
         col.Children.Add(building); col.Children.Add(info);
         var b = new Button { Style = (Style)w.FindResource("House"), Content = col, ToolTip = "Watch: " + s.Title, VerticalAlignment = VerticalAlignment.Bottom };
         AutomationProperties.SetName(b, s.Title + ", " + N(s.Views, "view") + ", " + N(s.Likes, "like"));
-        b.Click += (o, e) => Process.Start("https://www.youtube.com/shorts/" + s.Id);
+        b.Click += (o, e) => Process.Start(v.Link + Uri.EscapeDataString(s.Id));
         return b;
     }
 
     // A series often starts every title the same way ("In this town, ..."), which wastes the small space under a tower.
-    static string lead = "";
-    void FindLead()
+    static void FindLead(VideoSet v)
     {
-        lead = "";
-        var g = shorts.Where(s => s.Title.Contains(", ")).GroupBy(s => s.Title.Substring(0, s.Title.IndexOf(", ") + 2)).OrderByDescending(x => x.Count()).FirstOrDefault();
-        if (g != null && g.Count() >= 3 && g.Count() * 2 > shorts.Count) lead = g.Key;
+        v.Lead = "";
+        var g = v.Items.Where(s => s.Title.Contains(", ")).GroupBy(s => s.Title.Substring(0, s.Title.IndexOf(", ") + 2)).OrderByDescending(x => x.Count()).FirstOrDefault();
+        if (g != null && g.Count() >= 3 && g.Count() * 2 > v.Items.Count) v.Lead = g.Key;
     }
-    static string ShortTitle(string title)
+    static string ShortTitle(string title, string lead)
     {
         if (lead != "" && title.StartsWith(lead, StringComparison.Ordinal) && title.Length > lead.Length) title = title.Substring(lead.Length);
         int c = title.TakeWhile(ch => !char.IsLetter(ch)).Count();

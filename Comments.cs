@@ -20,7 +20,7 @@ public partial class App
         string channel = Data.ChannelId;
         try
         {
-            var got = await Data.GetComments(key, new HashSet<string>(shorts.Select(s => s.Id)));
+            var got = await Data.GetComments(key, new HashSet<string>(Sets.SelectMany(v => v.Items).Select(s => s.Id)));
             if (channel != Data.ChannelId) return;
             comments = got; commentProblem = null;
         }
@@ -54,7 +54,7 @@ public partial class App
         list.Children.Clear();
         if (commentProblem != null) { var p = Line(commentProblem, "#FFD98A"); p.Margin = new Thickness(0, 0, 0, 20); list.Children.Add(p); }
         if (comments == null) { if (commentProblem == null) list.Children.Add(Line("Loading comments", "#C9C0F2", 20)); return; }
-        if (comments.Count == 0) { list.Children.Add(Line("No comments on your Shorts yet. New ones show up here.", "#F4F2FF", 20)); return; }
+        if (comments.Count == 0) { list.Children.Add(Line("No comments yet. New ones show up here.", "#F4F2FF", 20)); return; }
         foreach (var c in comments) list.Children.Add(Thread(c));
     }
 
@@ -76,8 +76,9 @@ public partial class App
     UIElement Thread(Comment c)
     {
         var p = new StackPanel { Margin = new Thickness(0, 0, 0, 30) };
-        var about = shorts.FirstOrDefault(s => s.Id == c.VideoId);
-        p.Children.Add(Body(c, about == null ? null : ShortTitle(about.Title)));
+        var from = Sets.FirstOrDefault(v => v.Items.Any(s => s.Id == c.VideoId));
+        var about = from == null ? null : from.Items.First(s => s.Id == c.VideoId);
+        p.Children.Add(Body(c, about == null ? null : ShortTitle(about.Title, from.Lead)));
         foreach (var r in c.Replies)
             p.Children.Add(new Border { BorderBrush = Hex("#664FD0"), BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(14, 0, 0, 0), Margin = new Thickness(6, 12, 0, 0), Child = Body(r, null) });
 
@@ -104,7 +105,8 @@ public partial class App
         go.IsEnabled = true; note.Text = ""; choosing = false;
         if (before != Data.ChannelId)
         {
-            shorts = new List<Short>(); Data.ClearCache(); shown.Clear(); lit = loaded = false;
+            foreach (var v in Sets) { v.Items = new List<Short>(); v.Loaded = v.Lit = false; Data.ClearCache(v); }
+            shown.Clear();
             comments = null; commentProblem = null;
             nextApi = lastApi = DateTime.MinValue; message = "Getting your numbers";
             Show(); ShowComments();

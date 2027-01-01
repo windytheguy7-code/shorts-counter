@@ -67,6 +67,12 @@
           <Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
             <Border Background="#886FF3FF" CornerRadius="4" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
         </ControlTemplate></Setter.Value></Setter>
+      </Trigger><Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+          <Track x:Name="PART_Track"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border Background="#886FF3FF" CornerRadius="4" Margin="2,3"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
+        </ControlTemplate></Setter.Value></Setter>
       </Trigger></Style.Triggers>
     </Style>
     <Style x:Key="House" TargetType="Button">
@@ -107,7 +113,8 @@
         <Button x:Name="Close" Style="{StaticResource Caption}" Content="&#xE8BB;" ToolTip="Close" AutomationProperties.Name="Close"/>
       </StackPanel>
       <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="24,2,0,0">
-        <RadioButton x:Name="SkylineTab" Style="{StaticResource Tab}" Content="Skyline" GroupName="Tabs" IsChecked="True"/>
+        <RadioButton x:Name="VideosTab" Style="{StaticResource Tab}" Content="Videos" GroupName="Tabs"/>
+        <RadioButton x:Name="SkylineTab" Style="{StaticResource Tab}" Content="Shorts" GroupName="Tabs" IsChecked="True"/>
         <RadioButton x:Name="CommentsTab" Style="{StaticResource Tab}" Content="Comments" GroupName="Tabs"/>
       </StackPanel>
     </DockPanel>
@@ -123,6 +130,12 @@
         <TextBlock x:Name="CommentsLabel" Text="comments" FontSize="17"/></StackPanel>
     </WrapPanel>
     <ScrollViewer x:Name="StreetView" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+      <!-- the bar floats over the street, so the towers stay on the horizon -->
+      <ScrollViewer.Template><ControlTemplate TargetType="ScrollViewer"><Grid>
+        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="False"/>
+        <ScrollBar x:Name="PART_HorizontalScrollBar" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="36,0" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}"
+                   Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
+      </Grid></ControlTemplate></ScrollViewer.Template>
       <StackPanel x:Name="Street" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="24,0"/>
     </ScrollViewer>
     <StackPanel x:Name="WelcomePage" Grid.Row="1" Grid.RowSpan="2" Margin="36,40,36,0" MaxWidth="640" HorizontalAlignment="Left" Visibility="Collapsed">
