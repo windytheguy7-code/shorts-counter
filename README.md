@@ -18,6 +18,6 @@ It only shows what is already public on YouTube. See the [privacy policy](PRIVAC
 
 ## Build it
 
-Run `build.ps1`. It uses the C# compiler that comes with Windows. See [RELEASING.md](RELEASING.md) for the public version.
+The app is written in Rust. Install [Rust](https://rustup.rs) (the `stable-x86_64-pc-windows-gnu` version is enough), then run `build.ps1`. See [RELEASING.md](RELEASING.md) for the public version.
 
 Shorts Counter is not made or endorsed by YouTube or Google.
