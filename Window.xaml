@@ -14,7 +14,7 @@
       <Setter Property="Foreground" Value="#6FF3FF"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="#1A6FF3FF" BorderBrush="#996FF3FF" BorderThickness="1" CornerRadius="6" Padding="14,8">
+        <Border x:Name="b" Background="#99141A40" BorderBrush="#996FF3FF" BorderThickness="1" CornerRadius="6" Padding="14,8">
           <ContentPresenter HorizontalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#406FF3FF"/></Trigger>
@@ -89,6 +89,14 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="Swatch" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F4F2FF"/><Setter Property="FontSize" Value="18"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border Width="36" Height="36" CornerRadius="6" Margin="0,0,10,6" BorderThickness="3" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="Switch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F4F2FF"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
@@ -117,11 +125,14 @@
   </Window.Resources>
   <Grid x:Name="Root">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <!-- a picture covers the whole window, behind the buttons too -->
+    <Grid Grid.RowSpan="4">
+      <Image x:Name="Photo" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Rectangle x:Name="Shade" Fill="#0B0726" Visibility="Collapsed"/>
+    </Grid>
     <!-- sky and ground -->
     <Grid Grid.RowSpan="3">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="230"/></Grid.RowDefinitions>
-      <Image x:Name="Photo" Grid.RowSpan="2" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-      <Rectangle x:Name="Shade" Grid.RowSpan="2" Fill="#0B0726" Visibility="Collapsed"/>
       <Rectangle x:Name="Sky"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#0B0726"/><GradientStop Color="#22105C" Offset="0.5"/><GradientStop Color="#64208C" Offset="0.82"/><GradientStop Color="#C23A9E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
       <Canvas x:Name="SkyArt" ClipToBounds="True" IsHitTestVisible="False"/>
@@ -131,14 +142,14 @@
         <Canvas.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#30000000" Offset="0.35"/><GradientStop Color="#18000000" Offset="1"/></LinearGradientBrush></Canvas.OpacityMask>
       </Canvas>
       <!-- horizon doubles as the countdown to the next check -->
-      <Rectangle Grid.Row="1" VerticalAlignment="Top" Height="2" Fill="#556FF3FF"/>
+      <Rectangle x:Name="CountdownTrack" Grid.Row="1" VerticalAlignment="Top" Height="2" Fill="#556FF3FF"/>
       <Rectangle x:Name="Countdown" Grid.Row="1" VerticalAlignment="Top" Height="2" Fill="#6FF3FF" RenderTransformOrigin="0,0.5">
         <Rectangle.RenderTransform><ScaleTransform ScaleX="1"/></Rectangle.RenderTransform>
         <Rectangle.Effect><DropShadowEffect Color="#6FF3FF" BlurRadius="14" ShadowDepth="0"/></Rectangle.Effect>
       </Rectangle>
     </Grid>
     <DockPanel Height="40" VerticalAlignment="Top">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+      <StackPanel x:Name="CaptionButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
         <Button x:Name="Update" Style="{StaticResource Text}" sh:WindowChrome.IsHitTestVisibleInChrome="True" Content="Check for updates" FontSize="13" VerticalAlignment="Center" Margin="0,4,10,0"/>
         <Button x:Name="Min" Style="{StaticResource Caption}" Content="&#xE921;" ToolTip="Minimize" AutomationProperties.Name="Minimize"/>
         <Button x:Name="Max" Style="{StaticResource Caption}" Content="&#xE922;" ToolTip="Maximize or restore" AutomationProperties.Name="Maximize or restore"/>
@@ -207,6 +218,11 @@
             <TextBlock Text="Darken the picture"/>
             <Slider x:Name="Dim" Minimum="0" Maximum="0.85" SmallChange="0.05" LargeChange="0.1" IsMoveToPointEnabled="True" Width="300" HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="Darken the picture"/>
           </StackPanel>
+          <CheckBox x:Name="ShowBuildings" Style="{StaticResource Switch}" Content="Show the buildings" FontSize="17" Margin="0,22,0,0"/>
+          <TextBlock Text="Lights for Shorts" FontSize="17" Margin="0,24,0,10"/>
+          <WrapPanel x:Name="ShortsLights"/>
+          <TextBlock Text="Lights for videos" FontSize="17" Margin="0,16,0,10"/>
+          <WrapPanel x:Name="VideosLights"/>
         </StackPanel>
       </ScrollViewer>
     </Border>

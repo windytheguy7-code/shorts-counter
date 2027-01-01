@@ -230,8 +230,8 @@ public partial class App
         w.StateChanged += (s, e) => Get<Grid>("Root").Margin = new Thickness(w.WindowState == WindowState.Maximized ? 7 : 0);
         Get<ScrollViewer>("StreetView").PreviewMouseWheel += (s, e) => { var v = (ScrollViewer)s; v.ScrollToHorizontalOffset(v.HorizontalOffset - e.Delta); e.Handled = true; };
         Get<Canvas>("Floor").SizeChanged += (s, e) => DrawFloor();
-        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowTotals(); ShowComments(); if (comments == null && key != null && Sets.Any(v => v.Items.Count > 0)) { var ignore = LoadComments(); } };
-        Get<RadioButton>("CommentsTab").Unchecked += (s, e) => Get<Grid>("CommentsPage").Visibility = Visibility.Collapsed;
+        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowPage(); ShowTotals(); ShowComments(); if (comments == null && key != null && Sets.Any(v => v.Items.Count > 0)) { var ignore = LoadComments(); } };
+        Get<RadioButton>("CommentsTab").Unchecked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Collapsed; ShowPage(); };
         view = shorts;
         SetUpSettings();
         if (args.Contains("--settings")) Get<RadioButton>("SettingsTab").IsChecked = true;
@@ -293,8 +293,9 @@ public partial class App
         Get<FrameworkElement>("KeyPage").Visibility = keying ? Visibility.Visible : Visibility.Collapsed;
         Get<Button>("Back").Visibility = Data.ChannelId != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "CommentsTab", "CommentsPart" }) Get<FrameworkElement>(n).Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var n in new[] { "Bar", "Tabs", "Countdown" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var n in new[] { "Totals", "StreetView" }) Get<FrameworkElement>(n).Visibility = on && !OnSettings ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "Bar", "Tabs" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Get<FrameworkElement>("Totals").Visibility = on && !OnSettings ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "StreetView", "Countdown", "CountdownTrack" }) Get<FrameworkElement>(n).Visibility = on && !OnSettings && !OnComments ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("SettingsPage").Visibility = on && OnSettings ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("WelcomePage").Visibility = on || keying ? Visibility.Collapsed : Visibility.Visible;
         if (!on) { if (OnComments || OnSettings) Get<RadioButton>("SkylineTab").IsChecked = true; if (keying) Get<PasswordBox>("KeyBox").Focus(); else Get<TextBox>("ChannelBox").Focus(); }
@@ -389,7 +390,7 @@ public partial class App
         long max = items.Take(towers).Max(s => s.Views), per = 1;
         int[] steps = { 1, 2, 5 };
         for (int i = 0; max > per * 40; i++) per = steps[(i + 1) % 3] * (long)Math.Pow(10, (i + 1) / 3);
-        Text("Scale", "Each lit window is " + N(per, "view") + "." + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (items.Count >= Data.FeedLimit ? " It only lists your newest 15 " + view.Unit + "s." : "") : "") + (towers < items.Count ? " Showing your newest 60 towers." : ""));
+        Text("Scale", (settings.HideBuildings ? "" : "Each lit window is " + N(per, "view") + ".") + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (items.Count >= Data.FeedLimit ? " It only lists your newest 15 " + view.Unit + "s." : "") : "") + (towers < items.Count ? " Showing your newest 60." : ""));
         foreach (var v in Sets) FindLead(v);
         for (int i = 0; i < towers; i++) street.Children.Add(House(view, items[i], per, i));
         view.Lit = true;
@@ -425,6 +426,7 @@ public partial class App
 
     Button House(VideoSet v, Short s, long per, int index)
     {
+        string lightColor = LightOf(v);
         int on = (int)((s.Views + per - 1) / per), rows = Math.Max(1, (on + 3) / 4);
         var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(7, 8, 7, 6) };
         for (int i = 0; i < rows * 4; i++)   // lit from the ground floor up
@@ -434,7 +436,7 @@ public partial class App
             cell.Children.Add(new Rectangle { Fill = Hex("#307F6FE0") });
             if (fromGround < on)
             {
-                var light = new Rectangle { Fill = Hex(v.Light) };
+                var light = new Rectangle { Fill = new SolidColorBrush(LightColor(lightColor, fromGround / 4)) };
                 cell.Children.Add(light);
                 if (motion && !v.Lit)
                     light.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
@@ -444,7 +446,7 @@ public partial class App
             grid.Children.Add(cell);
         }
         // Blur is costly, so only the newest towers glow.
-        if (index < 30) grid.Effect = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString(v.Glow), BlurRadius = 12, ShadowDepth = 0 };
+        if (index < 30) grid.Effect = new DropShadowEffect { Color = lightColor == v.Light ? Rgb(v.Glow) : lightColor == "rainbow" ? Rgb("#B48CFF") : Rgb(lightColor), BlurRadius = 12, ShadowDepth = 0 };
 
         var building = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Width = 96 };
         building.Children.Add(new Rectangle { Width = 2, Height = 22, Fill = Hex("#FF7FD6"), Margin = new Thickness(0, 0, 24, 0), HorizontalAlignment = HorizontalAlignment.Right });
@@ -466,14 +468,17 @@ public partial class App
 
         string title = ShortTitle(s.Title, v.Lead);
         var info = new StackPanel { Height = 230 };
-        info.Children.Add(mirror);
-        info.Children.Add(new TextBlock { Text = N(s.Views, "view"), Foreground = Hex("#B9F9FF"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
-        info.Children.Add(new TextBlock { Text = N(s.Likes, "like"), Foreground = Hex("#FF9ADB"), Margin = new Thickness(0, 3, 0, 0) });
-        if (s.Comments != null) info.Children.Add(new TextBlock { Text = N(s.Comments, "comment"), Foreground = Hex("#FFD98A"), Margin = new Thickness(0, 3, 0, 0) });
-        info.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 70, FontSize = 13, Margin = new Thickness(0, 8, 0, 0) });
+        if (!settings.HideBuildings) info.Children.Add(mirror); else info.Children.Add(new Border { Height = 34 });
+        var words = new StackPanel { Effect = index < 30 ? TextShadow() : null };
+        info.Children.Add(words);
+        words.Children.Add(new TextBlock { Text = N(s.Views, "view"), Foreground = Hex("#B9F9FF"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+        words.Children.Add(new TextBlock { Text = N(s.Likes, "like"), Foreground = Hex("#FF9ADB"), Margin = new Thickness(0, 3, 0, 0) });
+        if (s.Comments != null) words.Children.Add(new TextBlock { Text = N(s.Comments, "comment"), Foreground = Hex("#FFD98A"), Margin = new Thickness(0, 3, 0, 0) });
+        words.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 70, FontSize = 13, Margin = new Thickness(0, 8, 0, 0) });
 
         var col = new StackPanel { Width = 122, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Bottom };
-        col.Children.Add(building); col.Children.Add(info);
+        if (!settings.HideBuildings) col.Children.Add(building);
+        col.Children.Add(info);
         var b = new Button { Style = (Style)w.FindResource("House"), Content = col, ToolTip = "Watch: " + s.Title, VerticalAlignment = VerticalAlignment.Bottom };
         AutomationProperties.SetName(b, s.Title + ", " + N(s.Views, "view") + ", " + N(s.Likes, "like"));
         b.Click += (o, e) => Process.Start(v.Link + Uri.EscapeDataString(s.Id));

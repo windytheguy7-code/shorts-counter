@@ -7,5 +7,5 @@ $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 & "$f\csc.exe" /nologo /codepage:65001 /target:winexe "/out:$Out" /win32manifest:app.manifest $client `
   /resource:Window.xaml,Window.xaml `
   /lib:"$f\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll `
-  /r:System.Net.Http.dll /r:System.Security.dll /r:System.Web.Extensions.dll /r:System.Xml.dll /r:System.Xml.Linq.dll Program.cs YouTube.cs Comments.cs Settings.cs Updater.cs Version.cs
+  /r:System.Net.Http.dll /r:System.Security.dll /r:System.Web.Extensions.dll /r:System.Xml.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.Linq.dll Program.cs YouTube.cs Comments.cs Settings.cs Updater.cs Version.cs
 exit $LASTEXITCODE

@@ -19,6 +19,9 @@ public class Settings
     public string Background { get; set; }
     public double Dim { get; set; }
     public bool StartMinimized { get; set; }   // only when Windows opens the app
+    public bool HideBuildings { get; set; }
+    public string ShortsLight { get; set; }    // "#RRGGBB", "rainbow", or null for the usual color
+    public string VideosLight { get; set; }
     public Settings() { Background = "neon"; Dim = 0.45; }
 
     static string SettingsFile { get { return IOPath.Combine(Data.Dir, "settings.json"); } }
@@ -105,6 +108,61 @@ public partial class App
         new Scene { Id = "aurora", Floor = "#4CE0B3", Sky = new[] { "#03101C", "#062433", "#0A3D45", "#14695F" }, Ground = new[] { "#08302F", "#0B0726" } } };
     Scene scene = Scenes[0];
 
+    bool OnPicture { get { return Get<Image>("Photo").Source != null; } }
+
+    static readonly string[] Lights = { "#6FF3FF", "#FFD27A", "#FF7FD6", "#7CFF9B", "#FF6B6B", "#B48CFF", "#FFFFFF", "rainbow" };
+    static readonly string[] LightNames = { "Blue", "Gold", "Pink", "Green", "Red", "Purple", "White", "Rainbow" };
+
+    string LightOf(VideoSet v)
+    {
+        string c = v == shorts ? settings.ShortsLight : settings.VideosLight;
+        return c != null && (c == "rainbow" || System.Text.RegularExpressions.Regex.IsMatch(c, "^#[0-9A-Fa-f]{6}$")) ? c : v.Light;
+    }
+
+    // Rainbow runs up the tower, one color per floor.
+    static Color LightColor(string light, int floor)
+    {
+        if (light != "rainbow") return Rgb(light);
+        double h = floor * 0.6 % 6, x = 1 - Math.Abs(h % 2 - 1);
+        double[] c = h < 1 ? new[] { 1, x, 0 } : h < 2 ? new[] { x, 1, 0 } : h < 3 ? new[] { 0, 1, x } : h < 4 ? new[] { 0, x, 1 } : h < 5 ? new[] { x, 0, 1 } : new[] { 1, 0, x };
+        return Color.FromRgb((byte)(105 + 150 * c[0]), (byte)(105 + 150 * c[1]), (byte)(105 + 150 * c[2]));
+    }
+
+    void SetLight(VideoSet v, string light)
+    {
+        if (v == shorts) settings.ShortsLight = light; else settings.VideosLight = light;
+        settings.Save(); DrawLights(); ShowStreet();
+    }
+
+    void DrawLights()
+    {
+        foreach (var v in Sets)
+        {
+            var set = v; var row = Get<WrapPanel>(v == shorts ? "ShortsLights" : "VideosLights"); string now = LightOf(v);
+            row.Children.Clear();
+            for (int i = 0; i <= Lights.Length; i++)
+            {
+                bool custom = i == Lights.Length, mine = custom && !Lights.Contains(now, StringComparer.OrdinalIgnoreCase);
+                string light = custom ? null : Lights[i], name = custom ? "Pick any color" : LightNames[i];
+                Brush fill = custom ? (mine ? Hex(now) : Brushes.Transparent) : light != "rainbow" ? Hex(light)
+                    : new LinearGradientBrush(new GradientStopCollection(Enumerable.Range(0, 9).Select(n => new GradientStop(LightColor("rainbow", n), n / 8.0))), 0);
+                var b = new Button { Style = (Style)w.FindResource("Swatch"), Background = fill, ToolTip = name, Content = custom && !mine ? "+" : "",
+                    BorderBrush = mine || (light != null && light.Equals(now, StringComparison.OrdinalIgnoreCase)) ? Brushes.White : Hex("#44FFFFFF") };
+                System.Windows.Automation.AutomationProperties.SetName(b, name + " lights for " + v.Unit + "s");
+                b.Click += (s, e) =>
+                {
+                    if (!custom) { SetLight(set, light); return; }
+                    using (var d = new System.Windows.Forms.ColorDialog { FullOpen = true })
+                        if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) SetLight(set, string.Format("#{0:X2}{1:X2}{2:X2}", d.Color.R, d.Color.G, d.Color.B));
+                };
+                row.Children.Add(b);
+            }
+        }
+    }
+
+    // Over a picture there are no dark boxes, so the words carry a soft shadow instead.
+    Effect TextShadow() { return OnPicture ? new DropShadowEffect { Color = Rgb("#05030F"), BlurRadius = 7, ShadowDepth = 1, Opacity = 1 } : null; }
+
     static Color Rgb(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
     static Brush Down(string[] colors)
     {
@@ -131,6 +189,9 @@ public partial class App
         var small = Get<CheckBox>("StartMinimized");
         RoutedEventHandler flipSmall = (s, e) => { if (settingUp) return; settings.StartMinimized = small.IsChecked == true; settings.Save(); };
         small.Checked += flipSmall; small.Unchecked += flipSmall;
+        var towers = Get<CheckBox>("ShowBuildings");
+        RoutedEventHandler flipTowers = (s, e) => { if (settingUp) return; settings.HideBuildings = towers.IsChecked != true; settings.Save(); ShowStreet(); };
+        towers.Checked += flipTowers; towers.Unchecked += flipTowers;
         foreach (var sc in Scenes)
         {
             string id = sc.Id; var tile = Get<RadioButton>("Scene_" + id);
@@ -157,7 +218,7 @@ public partial class App
     void UseBackground(string id)
     {
         settings.Background = id; settings.Save();
-        ShowBackground(); ReadSettings();
+        ShowBackground(); ReadSettings(); ShowStreet();
     }
 
     string StartNote()
@@ -178,6 +239,8 @@ public partial class App
         Get<FrameworkElement>("DimPart").Visibility = picture ? Visibility.Visible : Visibility.Collapsed;
         Get<Slider>("Dim").Value = settings.Dim;
         Get<CheckBox>("StartMinimized").IsChecked = settings.StartMinimized;
+        Get<CheckBox>("ShowBuildings").IsChecked = !settings.HideBuildings;
+        DrawLights();
         Get<TextBlock>("PictureNote").Text = "";
         settingUp = false;
     }
@@ -206,8 +269,11 @@ public partial class App
         Get<Image>("Photo").Source = img;
         Get<Rectangle>("Shade").Visibility = photo ? Visibility.Visible : Visibility.Collapsed;
         Get<Rectangle>("Shade").Opacity = settings.Dim;
-        Get<Rectangle>("Sky").Fill = photo ? Down(new[] { "#E00B0726", "#700B0726", "#000B0726", "#000B0726" }) : Down(scene.Sky);
-        Get<Rectangle>("Ground").Fill = photo ? Down(new[] { "#800B0726", "#D00B0726" }) : Down(scene.Ground);
+        Get<Rectangle>("Sky").Fill = photo ? Brushes.Transparent : Down(scene.Sky);
+        Get<Rectangle>("Ground").Fill = photo ? Brushes.Transparent : Down(scene.Ground);
+        Get<DockPanel>("Bar").Background = photo ? Brushes.Transparent : Hex("#0B0726");
+        Get<Grid>("CommentsPage").Background = Hex(photo ? "#A00B0726" : "#0B0726");
+        foreach (var n in new[] { "Tabs", "Totals", "Bar", "CaptionButtons", "WelcomePage", "KeyPage" }) Get<FrameworkElement>(n).Effect = TextShadow();
         Get<Canvas>("Floor").Visibility = photo ? Visibility.Collapsed : Visibility.Visible;
         Get<Canvas>("SkyArt").Visibility = photo ? Visibility.Collapsed : Visibility.Visible;
         DrawFloor(); DrawSky();
