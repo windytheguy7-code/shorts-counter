@@ -100,7 +100,8 @@
         </StackPanel>
         <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
           <Setter TargetName="b" Property="Background" Value="#6FF3FF"/><Setter TargetName="b" Property="BorderBrush" Value="#6FF3FF"/>
-          <Setter TargetName="k" Property="Fill" Value="#0B0726"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers>
+          <Setter TargetName="k" Property="Fill" Value="#0B0726"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="House" TargetType="Button">
@@ -191,6 +192,7 @@
         <StackPanel Margin="26,22,26,18">
           <CheckBox x:Name="StartWithWindows" Style="{StaticResource Switch}" Content="Open when I start my PC" FontSize="17"/>
           <TextBlock x:Name="StartNote" Foreground="#C9C0F2" TextWrapping="Wrap" Margin="56,4,0,0"/>
+          <CheckBox x:Name="StartMinimized" Style="{StaticResource Switch}" Content="Start minimized on the taskbar" FontSize="15" Margin="56,14,0,0"/>
           <TextBlock Text="Background" FontSize="17" Margin="0,28,0,10"/>
           <WrapPanel>
             <RadioButton x:Name="Scene_neon" Style="{StaticResource Tile}" Content="Neon night" GroupName="Scenes"/>

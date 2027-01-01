@@ -18,6 +18,7 @@ public class Settings
 {
     public string Background { get; set; }
     public double Dim { get; set; }
+    public bool StartMinimized { get; set; }   // only when Windows opens the app
     public Settings() { Background = "neon"; Dim = 0.45; }
 
     static string SettingsFile { get { return IOPath.Combine(Data.Dir, "settings.json"); } }
@@ -123,10 +124,13 @@ public partial class App
         RoutedEventHandler flip = (s, e) =>
         {
             if (settingUp) return;
-            try { Startup.On = start.IsChecked == true; Get<TextBlock>("StartNote").Text = StartNote(); }
+            try { Startup.On = start.IsChecked == true; Get<TextBlock>("StartNote").Text = StartNote(); Get<CheckBox>("StartMinimized").IsEnabled = Startup.On; }
             catch (Exception) { ReadSettings(); Get<TextBlock>("StartNote").Text = "Windows didn't allow that change."; }
         };
         start.Checked += flip; start.Unchecked += flip;
+        var small = Get<CheckBox>("StartMinimized");
+        RoutedEventHandler flipSmall = (s, e) => { if (settingUp) return; settings.StartMinimized = small.IsChecked == true; settings.Save(); };
+        small.Checked += flipSmall; small.Unchecked += flipSmall;
         foreach (var sc in Scenes)
         {
             string id = sc.Id; var tile = Get<RadioButton>("Scene_" + id);
@@ -159,20 +163,21 @@ public partial class App
     string StartNote()
     {
         return Startup.On && Startup.BlockedByWindows ? "Windows has this turned off. Turn it on in Task Manager, under Startup apps."
-            : "Opens minimized on your taskbar when you sign in to Windows.";
+            : "Opens by itself when you sign in to Windows.";
     }
 
     void ReadSettings()
     {
         settingUp = true;
         bool picture = settings.Background == "picture", have = File.Exists(Settings.Picture);
-        try { Get<CheckBox>("StartWithWindows").IsChecked = Startup.On; Get<TextBlock>("StartNote").Text = StartNote(); } catch (Exception) { }
+        try { Get<CheckBox>("StartWithWindows").IsChecked = Startup.On; Get<CheckBox>("StartMinimized").IsEnabled = Startup.On; Get<TextBlock>("StartNote").Text = StartNote(); } catch (Exception) { }
         Get<RadioButton>("Scene_" + (picture ? "picture" : scene.Id)).IsChecked = true;
         Get<RadioButton>("Scene_picture").Visibility = have ? Visibility.Visible : Visibility.Collapsed;
         if (have) { var img = LoadPicture(240); if (img != null) Get<RadioButton>("Scene_picture").Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; }
         Get<Button>("ChoosePicture").Content = have ? "Choose another picture" : "Use your own picture";
         Get<FrameworkElement>("DimPart").Visibility = picture ? Visibility.Visible : Visibility.Collapsed;
         Get<Slider>("Dim").Value = settings.Dim;
+        Get<CheckBox>("StartMinimized").IsChecked = settings.StartMinimized;
         Get<TextBlock>("PictureNote").Text = "";
         settingUp = false;
     }

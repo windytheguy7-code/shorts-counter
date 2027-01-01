@@ -235,7 +235,7 @@ public partial class App
         view = shorts;
         SetUpSettings();
         if (args.Contains("--settings")) Get<RadioButton>("SettingsTab").IsChecked = true;
-        if (args.Contains("--startup")) w.WindowState = WindowState.Minimized;
+        if (args.Contains("--startup") && settings.StartMinimized) w.WindowState = WindowState.Minimized;
         Get<RadioButton>("SkylineTab").Checked += (s, e) => { view = shorts; Show(); };
         Get<RadioButton>("VideosTab").Checked += (s, e) => { view = videos; Show(); };
         foreach (var v in Sets) v.Items = Data.LoadCache(v);
