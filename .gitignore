@@ -1,0 +1,5 @@
+client.json
+client_secret*.json
+*.exe
+*.exe.*
+*.png

@@ -1,0 +1,61 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connect YouTube" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="#160B3D" Foreground="#F4F2FF" FontFamily="Bahnschrift, Segoe UI" FontSize="15" ShowInTaskbar="False">
+  <Window.Resources>
+    <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+      <Rectangle Stroke="#FFFFFF" StrokeThickness="2" RadiusX="6" RadiusY="6"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="Neon" TargetType="Button">
+      <Setter Property="Foreground" Value="#6FF3FF"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="#1A6FF3FF" BorderBrush="#996FF3FF" BorderThickness="1" CornerRadius="6" Padding="14,8">
+          <ContentPresenter HorizontalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#406FF3FF"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#606FF3FF"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Text" TargetType="Button">
+      <Setter Property="Foreground" Value="#6FF3FF"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="Transparent" CornerRadius="5" Padding="6,5"><ContentPresenter VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#336FF3FF"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+  <StackPanel Margin="28,22,28,24">
+    <TextBlock x:Name="Heading" FontSize="20" Text="Sign in to read and answer comments"/>
+    <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#C9C0F2" Text="Google asks you to set this up once. It's free."/>
+    <StackPanel x:Name="Setup">
+    <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="1. Create a project and turn on YouTube Data API v3."/>
+    <Button x:Name="OpenApi" Style="{StaticResource Text}" Content="Open the API page" HorizontalAlignment="Left" Margin="12,0,0,0"/>
+    <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="2. Set up the consent screen as External, then add your own email as a test user."/>
+    <Button x:Name="OpenAudience" Style="{StaticResource Text}" Content="Open the audience page" HorizontalAlignment="Left" Margin="12,0,0,0"/>
+    <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="3. Create a client with the type Desktop app and download its JSON file."/>
+    <Button x:Name="OpenClients" Style="{StaticResource Text}" Content="Open the clients page" HorizontalAlignment="Left" Margin="12,0,0,0"/>
+    <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="4. Choose that file here, then sign in and pick your channel."/>
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <Button x:Name="Choose" Style="{StaticResource Neon}" Content="Choose file" Margin="0,0,10,0"/>
+      <Button x:Name="SignIn" Style="{StaticResource Neon}" Content="Sign in with Google" Margin="0,0,10,0"/>
+      <Button x:Name="SignOut" Style="{StaticResource Text}" Content="Sign out"/>
+    </StackPanel>
+    <TextBlock x:Name="File" Foreground="#C9C0F2" TextWrapping="Wrap" Margin="0,8,0,0"/>
+    <TextBlock x:Name="Error" Foreground="#FFD98A" TextWrapping="Wrap" Margin="0,4,0,0"/>
+    <Expander x:Name="KeyPart" Foreground="#F4F2FF" Margin="0,12,0,0" Header="Only want to read comments? Use an API key">
+      <StackPanel Margin="0,10,0,0">
+        <PasswordBox x:Name="Key" Padding="8" Background="#0B0726" Foreground="#F4F2FF" CaretBrush="#6FF3FF" BorderBrush="#996FF3FF" AutomationProperties.Name="API key"/>
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+          <Button x:Name="SaveKey" Style="{StaticResource Neon}" Content="Save key" Margin="0,0,10,0"/>
+          <Button x:Name="RemoveKey" Style="{StaticResource Text}" Content="Remove key"/>
+        </StackPanel>
+      </StackPanel>
+    </Expander>
+    <Button Style="{StaticResource Text}" Content="Close" IsCancel="True" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+  </StackPanel>
+</Window>
