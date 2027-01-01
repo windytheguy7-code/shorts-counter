@@ -10,6 +10,8 @@ The button at the top of the window checks for updates and installs them.
 
 The numbers come from YouTube's public feed, which covers your newest 15 Shorts and newest 15 videos, refreshes about every 15 minutes, and is sometimes down. The app keeps your last numbers and tries again by itself.
 
+For steadier numbers, click **Add a key** and follow the steps to make your own free YouTube key. That also adds comments and counts everything on the channel.
+
 It only shows what is already public on YouTube. See the [privacy policy](PRIVACY.md).
 
 ## Build it

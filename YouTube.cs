@@ -45,6 +45,21 @@ public static partial class Data
         return own ?? BuiltInKey;
     }
 
+    public static async Task CheckKey(string key)
+    {
+        if (!Regex.IsMatch(key, "^[A-Za-z0-9_-]{20,100}$")) throw new ApiException("That doesn't look like a key. Copy the whole key from Google Cloud. It starts with AIza.");
+        try { await Api("channels?part=id&id=" + ChannelId, key); }
+        catch (ApiException x)
+        {
+            string m = x.Message.ToLowerInvariant();
+            if (m.Contains("has not been used") || m.Contains("disabled")) throw new ApiException("This key's project doesn't have YouTube turned on yet. Do step 2, wait a few minutes, then try again.");
+            if (m.Contains("blocked")) throw new ApiException("This key isn't allowed to use YouTube. In its settings, add YouTube Data API v3 to the allowed APIs.");
+            if (m.Contains("not valid")) throw new ApiException("Google says that key isn't right. Copy it again and paste the whole thing.");
+            if (m.Contains("quota")) return;   // a real key that is just used up for today
+            throw new ApiException("That key didn't work. Google said: " + x.Message);
+        }
+    }
+
     static bool IsId(string s) { return Regex.IsMatch(s, "^UC[A-Za-z0-9_-]{22}$"); }
 
     // Accepts a channel link, an @handle or a channel ID.

@@ -92,6 +92,31 @@ public partial class App
         return p;
     }
 
+    // Saves this person's own YouTube key after checking that it works.
+    async Task UseKey()
+    {
+        var note = Get<TextBlock>("KeyError"); var go = Get<Button>("SaveKey"); var box = Get<PasswordBox>("KeyBox");
+        string k = box.Password.Trim();
+        if (k == "") { note.Text = "Paste your key first."; return; }
+        go.IsEnabled = false; note.Text = "Checking the key with YouTube";
+        try { await Data.CheckKey(k); Data.SaveKey(k); }
+        catch (ApiException x) { note.Text = x.Message; return; }
+        catch (Exception) { note.Text = "Couldn't check or save the key. Check your internet connection and try again."; return; }
+        finally { go.IsEnabled = true; }
+        box.Clear();
+        await KeyChanged(k);
+    }
+
+    async Task KeyChanged(string own)
+    {
+        key = own ?? Data.BuiltInKey; Data.Shared = own == null && key != null;
+        comments = null; commentProblem = null; keying = false;
+        if (key == null) foreach (var s in Sets.SelectMany(v => v.Items)) s.Comments = null;   // they would only go stale
+        nextApi = lastApi = DateTime.MinValue;
+        ShowPage(); Show();
+        await Update(true);
+    }
+
     // Counts a different channel. Never mixes two channels' numbers or comments.
     async Task UseChannel()
     {

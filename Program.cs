@@ -195,11 +195,11 @@ public partial class App
     IEnumerable<VideoSet> Sets { get { yield return shorts; yield return videos; } }
     bool OnComments { get { return Get<RadioButton>("CommentsTab").IsChecked == true; } }
     string key = Data.Start();   // null = public numbers only, without comments
-    bool choosing;
+    bool choosing, keying;   // on the channel page or the key page
     string message = "Getting your numbers";
     DateTime next = DateTime.MinValue, nextApi = DateTime.MinValue, lastApi = DateTime.MinValue;
     DateTime last = DateTime.Now;
-    bool busy;
+    bool busy, again;
     readonly bool motion = SystemParameters.ClientAreaAnimation;   // off when Windows animations are off
     readonly Dictionary<string, long> shown = new Dictionary<string, long>();
 
@@ -243,6 +243,13 @@ public partial class App
         Get<Button>("Refresh").Click += async (s, e) => await Update(true);
         Get<Button>("UseChannel").Click += async (s, e) => await UseChannel();
         Get<Button>("Back").Click += (s, e) => { choosing = false; ShowPage(); };
+        Get<Button>("OpenKeyPage").Click += (s, e) => { keying = true; Get<TextBlock>("KeyError").Text = ""; Get<PasswordBox>("KeyBox").Clear(); ShowPage(); };
+        Get<Button>("KeyBack").Click += (s, e) => { keying = false; Get<PasswordBox>("KeyBox").Clear(); ShowPage(); };
+        Get<Button>("SaveKey").Click += async (s, e) => await UseKey();
+        Get<Button>("RemoveKey").Click += async (s, e) => { Data.SaveKey(null); await KeyChanged(null); };
+        Get<Button>("KeyStep1").Click += (s, e) => Process.Start("https://console.cloud.google.com/projectcreate");
+        Get<Button>("KeyStep2").Click += (s, e) => Process.Start("https://console.cloud.google.com/apis/library/youtube.googleapis.com");
+        Get<Button>("KeyStep3").Click += (s, e) => Process.Start("https://console.cloud.google.com/apis/credentials");
         Get<Button>("OurPrivacy").Click += (s, e) => Process.Start("https://github.com/" + Updater.Repo + "/blob/main/PRIVACY.md");
         Get<Button>("Terms").Click += (s, e) => Process.Start("https://www.youtube.com/t/terms");
         Get<Button>("Privacy").Click += (s, e) => Process.Start("https://policies.google.com/privacy");
@@ -276,12 +283,16 @@ public partial class App
     // With no channel yet, only the welcome screen shows.
     void ShowPage()
     {
-        bool on = Data.ChannelId != null && !choosing;
+        bool on = Data.ChannelId != null && !choosing && !keying, own = key != null && !Data.Shared;
+        Get<Button>("OpenKeyPage").Content = own ? "YouTube key" : "Add a key";
+        Get<Button>("RemoveKey").Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+        Get<TextBlock>("KeyIntro").Text = own ? "You're using your own key. Paste a new one to replace it." : "A free key from Google keeps your numbers coming when YouTube's free feed is down. It also adds comments and counts everything you've posted, not just your newest 15.";
+        Get<FrameworkElement>("KeyPage").Visibility = keying ? Visibility.Visible : Visibility.Collapsed;
         Get<Button>("Back").Visibility = Data.ChannelId != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "CommentsTab", "CommentsPart" }) Get<FrameworkElement>(n).Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "Totals", "StreetView", "Bar", "Tabs", "Countdown" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        Get<FrameworkElement>("WelcomePage").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        if (!on) { Get<RadioButton>("SkylineTab").IsChecked = true; Get<TextBox>("ChannelBox").Focus(); }
+        Get<FrameworkElement>("WelcomePage").Visibility = on || keying ? Visibility.Collapsed : Visibility.Visible;
+        if (!on) { if (OnComments) Get<RadioButton>("SkylineTab").IsChecked = true; if (keying) Get<PasswordBox>("KeyBox").Focus(); else Get<TextBox>("ChannelBox").Focus(); }
     }
 
     // Everyone with the public version shares one daily YouTube allowance, so it asks the API
@@ -295,7 +306,8 @@ public partial class App
 
     async Task Update(bool asked = false)
     {
-        if (busy || Data.ChannelId == null) return;
+        if (Data.ChannelId == null) return;
+        if (busy) { again |= asked; return; }   // run once more when this check ends
         busy = true;
         string channel = Data.ChannelId;
         Get<Button>("Refresh").IsEnabled = false;
@@ -326,12 +338,13 @@ public partial class App
         }
         Show();
         if (live && (!Data.Shared || OnComments)) await LoadComments(); else { if (problem != null) commentProblem = problem; ShowComments(); }
-        message = problem ?? (failed ? "YouTube isn't answering right now. " + (Sets.Any(v => v.Items.Count > 0) ? "Showing the last saved numbers." : "The app keeps trying.") : "Updated at " + DateTime.Now.ToString("t") + ".");
+        message = problem ?? (failed ? (key == null ? "YouTube's free feed is down right now. Add a key to get your numbers anyway. " : "YouTube isn't answering right now. ") + (Sets.Any(v => v.Items.Count > 0) ? "Showing the last saved numbers." : "The app keeps trying.") : "Updated at " + DateTime.Now.ToString("t") + ".");
         last = DateTime.Now;
         next = last.AddSeconds(live && !Data.Shared ? 60 : 300);
         busy = false;
         Get<Button>("Refresh").IsEnabled = true;
         ShowStatus();
+        if (again) { again = false; await Update(true); }
     }
 
     void ShowStatus()
