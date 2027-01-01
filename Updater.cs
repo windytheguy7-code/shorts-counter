@@ -103,8 +103,7 @@ public partial class App
     async Task UpdateClicked()
     {
         if (update == null) { await CheckForUpdate(true); return; }
-        if (updating || sending) return;
-        if (draft.Trim() != "" && MessageBox.Show(w, "Updating restarts the app and discards your unsent reply. Update now?", "Shorts Counter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        if (updating) return;
         updating = true; SetUpdateText("Updating");
         string problem;
         try { await Updater.Install(update); return; }

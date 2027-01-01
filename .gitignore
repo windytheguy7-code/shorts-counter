@@ -1,4 +1,5 @@
 client.json
+api-key.txt
 client_secret*.json
 *.exe
 *.exe.*

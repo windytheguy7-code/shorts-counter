@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 Set-Location $PSScriptRoot
 function Assert-Ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed, so nothing more was done." } }
-if (-not (Test-Path client.json)) { throw "client.json is missing. See RELEASING.md." }
+if (-not (Test-Path api-key.txt)) { throw "api-key.txt is missing. See RELEASING.md." }
 $changes = git status --porcelain
 if ($changes) { throw "Commit your other changes first." }
 $f = "$PSScriptRoot\Version.cs"

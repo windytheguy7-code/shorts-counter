@@ -75,7 +75,12 @@ public static partial class Data
 
     public static async Task<List<Short>> FromFeed()
     {
-        return ParseFeed(await Http.GetStringAsync(FeedUrl + Playlist));
+        using (var res = await Http.GetAsync(FeedUrl + Playlist))
+        {
+            if (res.StatusCode == HttpStatusCode.NotFound) return new List<Short>();   // the channel has no Shorts
+            res.EnsureSuccessStatusCode();
+            return ParseFeed(await res.Content.ReadAsStringAsync());
+        }
     }
     public static List<Short> ParseFeed(string xml)
     {
@@ -106,17 +111,10 @@ public static partial class Data
         return feed.Concat(old.Where(o => feed.All(s => s.Id != o.Id))).ToList();
     }
 
-    // Uses the API key, or the Google sign-in when key is null.
     static async Task<Dictionary<string, object>> Api(string path, string key)
     {
-        return await Send(path, key, key == null ? await AccessToken() : null, null);
-    }
-    static async Task<Dictionary<string, object>> Send(string path, string key, string token, string json)
-    {
-        var req = new HttpRequestMessage(json == null ? HttpMethod.Get : HttpMethod.Post, ApiUrl + path);
-        if (key != null) req.Headers.Add("X-Goog-Api-Key", key);
-        else req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        if (json != null) req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        var req = new HttpRequestMessage(HttpMethod.Get, ApiUrl + path);
+        req.Headers.Add("X-Goog-Api-Key", key);
         using (var res = await Http.SendAsync(req))
         {
             var body = await res.Content.ReadAsStringAsync();
@@ -181,7 +179,8 @@ public partial class App
     readonly Window w = (Window)Load("Window.xaml");
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     List<Short> shorts = Data.LoadCache();
-    string key = Data.LoadKey();
+    string key = Data.Start();   // null = public numbers only, without comments
+    bool choosing;
     string message = "Getting your numbers";
     DateTime next = DateTime.MinValue, nextApi = DateTime.MinValue, lastApi = DateTime.MinValue;
     DateTime last = DateTime.Now;
@@ -215,18 +214,18 @@ public partial class App
         // A maximized frameless window hangs over the screen edge by its border, so pad it back.
         w.StateChanged += (s, e) => Get<Grid>("Root").Margin = new Thickness(w.WindowState == WindowState.Maximized ? 7 : 0);
         Get<Canvas>("Floor").SizeChanged += (s, e) => DrawFloor();
-        Data.LoadAccount();
-        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; if (openReply == null) ShowComments(); if (Data.Shared && comments == null && CanRead && shorts.Count > 0) { var ignore = LoadComments(); } };
+        Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowComments(); if (comments == null && key != null && shorts.Count > 0) { var ignore = LoadComments(); } };
         Get<RadioButton>("CommentsTab").Unchecked += (s, e) => Get<Grid>("CommentsPage").Visibility = Visibility.Collapsed;
         if (args.Contains("--comments")) Get<RadioButton>("CommentsTab").IsChecked = true;
         ShowPage();
         if (shorts.Count > 0) Show();
         Get<Button>("Refresh").Click += async (s, e) => await Update(true);
-        Get<Button>("Welcome").Click += async (s, e) => { if (Connect()) await Update(true); };
-        Get<Button>("OurPrivacy").Click += (s, e) => Data.OpenUrl("https://github.com/" + Updater.Repo + "/blob/main/PRIVACY.md");
-        Get<Button>("Terms").Click += (s, e) => Data.OpenUrl("https://www.youtube.com/t/terms");
-        Get<Button>("Privacy").Click += (s, e) => Data.OpenUrl("https://policies.google.com/privacy");
-        Get<Button>("KeyButton").Click += async (s, e) => { if (Connect()) await Update(true); };
+        Get<Button>("UseChannel").Click += async (s, e) => await UseChannel();
+        Get<Button>("Back").Click += (s, e) => { choosing = false; ShowPage(); };
+        Get<Button>("OurPrivacy").Click += (s, e) => Process.Start("https://github.com/" + Updater.Repo + "/blob/main/PRIVACY.md");
+        Get<Button>("Terms").Click += (s, e) => Process.Start("https://www.youtube.com/t/terms");
+        Get<Button>("Privacy").Click += (s, e) => Process.Start("https://policies.google.com/privacy");
+        Get<Button>("ChangeChannel").Click += (s, e) => { choosing = true; Get<TextBox>("ChannelBox").Text = ""; Get<TextBlock>("ChannelError").Text = ""; ShowPage(); };
         timer.Tick += async (s, e) => { if (DateTime.Now >= nextUpdateCheck) { var ignore = CheckForUpdate(false); } if (Data.ChannelId == null) return; if (DateTime.Now >= next) await Update(); else ShowStatus(); };
         w.Loaded += async (s, e) =>
         {
@@ -256,17 +255,19 @@ public partial class App
     // With no channel yet, only the welcome screen shows.
     void ShowPage()
     {
-        bool on = Data.ChannelId != null;
+        bool on = Data.ChannelId != null && !choosing;
+        Get<Button>("Back").Visibility = Data.ChannelId != null ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "CommentsTab", "CommentsPart" }) Get<FrameworkElement>(n).Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "Totals", "StreetView", "Bar", "Tabs", "Countdown" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("WelcomePage").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        if (!on) Get<RadioButton>("SkylineTab").IsChecked = true;
+        if (!on) { Get<RadioButton>("SkylineTab").IsChecked = true; Get<TextBox>("ChannelBox").Focus(); }
     }
 
     // Everyone with the public version shares one daily YouTube allowance, so it asks the API
     // every 15 minutes (less for huge channels) and uses the free public feed in between.
     bool ApiDue(bool asked)
     {
-        if (!Connected) return false;
+        if (key == null) return false;
         if (!Data.Shared) return true;
         return DateTime.Now >= nextApi || (asked && DateTime.Now >= lastApi.AddMinutes(1));
     }
@@ -285,20 +286,20 @@ public partial class App
             {
                 lastApi = DateTime.Now;
                 nextApi = lastApi.AddMinutes(15 * Math.Max(1, shorts.Count / 200));
-                try { got = await Data.FromApi(ReadKey); live = true; }
+                try { got = await Data.FromApi(key); live = true; }
                 catch (ApiException x) { problem = "Some numbers may be out of date. " + (x.Message.IndexOf("quota", StringComparison.OrdinalIgnoreCase) >= 0 ? "This app has used up its YouTube allowance for today. It resets at midnight Pacific time." : x.Message); }
             }
-            if (got == null) got = Connected && shorts.Count == 0 && problem == null ? new List<Short>() : Data.Merge(await Data.FromFeed(), shorts);
+            if (got == null) got = key != null && shorts.Count == 0 && problem == null ? new List<Short>() : Data.Merge(await Data.FromFeed(), shorts);
             if (channel != Data.ChannelId) { busy = false; Get<Button>("Refresh").IsEnabled = true; nextApi = DateTime.MinValue; await Update(true); return; }
             shorts = got.OrderByDescending(s => s.Published).ToList();
             Data.SaveCache(shorts);
             Show();
-            if (live && CanRead && (!Data.Shared || Get<RadioButton>("CommentsTab").IsChecked == true)) await LoadComments(); else if (openReply == null) { if (problem != null) commentProblem = problem; ShowComments(); }
+            if (live && (!Data.Shared || Get<RadioButton>("CommentsTab").IsChecked == true)) await LoadComments(); else { if (problem != null) commentProblem = problem; ShowComments(); }
             message = problem ?? "Updated at " + DateTime.Now.ToString("t") + ".";
         }
         catch (Exception)
         {
-            message = "Couldn't reach YouTube. " + (shorts.Count > 0 ? "Showing the last saved numbers." : "Check your internet connection.");
+            message = "YouTube isn't answering right now. " + (shorts.Count > 0 ? "Showing the last saved numbers." : "The app keeps trying.");
         }
         last = DateTime.Now;
         next = last.AddSeconds(live && !Data.Shared ? 60 : 300);
@@ -322,15 +323,13 @@ public partial class App
         Count("Likes", shorts.Sum(s => s.Likes ?? 0));
         bool known = shorts.Any(s => s.Comments != null);
         if (known) Count("Comments", shorts.Sum(s => s.Comments ?? 0)); else { shown.Remove("Comments"); Text("Comments", "–"); }
-        Text("CommentsLabel", known || Connected ? "comments" : "comments (not connected)");
-        Get<Button>("KeyButton").Content = Connected ? "YouTube connection" : "Connect YouTube";
 
         long max = shorts.Count == 0 ? 0 : shorts.Max(s => s.Views), per = 1;
         int[] steps = { 1, 2, 5 };
         for (int i = 0; max > per * 40; i++) per = steps[(i + 1) % 3] * (long)Math.Pow(10, (i + 1) / 3);
         int towers = Math.Min(shorts.Count, 60);   // totals still count every Short
         if (shorts.Count == 0) Text("Scale", "No public Shorts on this channel yet. Your first one will build the first tower.");
-        else Text("Scale", "Each lit window is " + N(per, "view") + "." + (!Connected ? " YouTube refreshes these numbers about every 15 minutes." : "") + (towers < shorts.Count ? " Showing your newest 60 towers." : ""));
+        else Text("Scale", "Each lit window is " + N(per, "view") + "." + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (shorts.Count >= Data.FeedLimit ? " It only lists your newest 15 Shorts." : "") : "") + (towers < shorts.Count ? " Showing your newest 60 towers." : ""));
         FindLead();
 
         var street = Get<StackPanel>("Street");
