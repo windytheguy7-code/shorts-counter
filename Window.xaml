@@ -75,6 +75,34 @@
         </ControlTemplate></Setter.Value></Setter>
       </Trigger></Style.Triggers>
     </Style>
+    <Style x:Key="Tile" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F4F2FF"/><Setter Property="Margin" Value="0,0,12,12"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <StackPanel Background="Transparent">
+          <Border x:Name="b" Width="112" Height="66" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="#55FFFFFF" BorderThickness="2"/>
+          <ContentPresenter Margin="2,5,0,0"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#AAFFFFFF"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#6FF3FF"/><Setter Property="Foreground" Value="#B9F9FF"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F4F2FF"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <StackPanel Orientation="Horizontal" Background="Transparent">
+          <Border x:Name="b" Width="44" Height="24" CornerRadius="12" Background="#2B1B66" BorderBrush="#8C7FD0" BorderThickness="1">
+            <Ellipse x:Name="k" Width="16" Height="16" Fill="#C9C0F2" HorizontalAlignment="Left" Margin="3,0"/></Border>
+          <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="b" Property="Background" Value="#6FF3FF"/><Setter TargetName="b" Property="BorderBrush" Value="#6FF3FF"/>
+          <Setter TargetName="k" Property="Fill" Value="#0B0726"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="House" TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F4F2FF"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
@@ -91,9 +119,12 @@
     <!-- sky and ground -->
     <Grid Grid.RowSpan="3">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="230"/></Grid.RowDefinitions>
-      <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <Image x:Name="Photo" Grid.RowSpan="2" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Rectangle x:Name="Shade" Grid.RowSpan="2" Fill="#0B0726" Visibility="Collapsed"/>
+      <Rectangle x:Name="Sky"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#0B0726"/><GradientStop Color="#22105C" Offset="0.5"/><GradientStop Color="#64208C" Offset="0.82"/><GradientStop Color="#C23A9E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-      <Rectangle Grid.Row="1"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <Canvas x:Name="SkyArt" ClipToBounds="True" IsHitTestVisible="False"/>
+      <Rectangle x:Name="Ground" Grid.Row="1"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#1E0C48"/><GradientStop Color="#0B0726" Offset="0.5"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
       <Canvas x:Name="Floor" Grid.Row="1" ClipToBounds="True" IsHitTestVisible="False">
         <Canvas.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#B0000000"/><GradientStop Color="#30000000" Offset="0.35"/><GradientStop Color="#18000000" Offset="1"/></LinearGradientBrush></Canvas.OpacityMask>
@@ -116,6 +147,7 @@
         <RadioButton x:Name="VideosTab" Style="{StaticResource Tab}" Content="Videos" GroupName="Tabs"/>
         <RadioButton x:Name="SkylineTab" Style="{StaticResource Tab}" Content="Shorts" GroupName="Tabs" IsChecked="True"/>
         <RadioButton x:Name="CommentsTab" Style="{StaticResource Tab}" Content="Comments" GroupName="Tabs"/>
+        <RadioButton x:Name="SettingsTab" Style="{StaticResource Tab}" Content="Settings" GroupName="Tabs"/>
       </StackPanel>
     </DockPanel>
     <WrapPanel x:Name="Totals" Grid.Row="1" Margin="36,8,36,0">
@@ -154,6 +186,28 @@
         <Button x:Name="Terms" Style="{StaticResource Text}" Content="YouTube Terms of Service"/><Button x:Name="Privacy" Style="{StaticResource Text}" Content="Google Privacy Policy"/><Button x:Name="OurPrivacy" Style="{StaticResource Text}" Content="Shorts Counter privacy"/>
       </StackPanel>
     </StackPanel>
+    <Border x:Name="SettingsPage" Grid.Row="1" Grid.RowSpan="2" Background="#E00B0726" CornerRadius="10" Margin="36,20,36,16" Width="560" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="26,22,26,18">
+          <CheckBox x:Name="StartWithWindows" Style="{StaticResource Switch}" Content="Open when I start my PC" FontSize="17"/>
+          <TextBlock x:Name="StartNote" Foreground="#C9C0F2" TextWrapping="Wrap" Margin="56,4,0,0"/>
+          <TextBlock Text="Background" FontSize="17" Margin="0,28,0,10"/>
+          <WrapPanel>
+            <RadioButton x:Name="Scene_neon" Style="{StaticResource Tile}" Content="Neon night" GroupName="Scenes"/>
+            <RadioButton x:Name="Scene_sun" Style="{StaticResource Tile}" Content="Retro sun" GroupName="Scenes"/>
+            <RadioButton x:Name="Scene_space" Style="{StaticResource Tile}" Content="Deep space" GroupName="Scenes"/>
+            <RadioButton x:Name="Scene_aurora" Style="{StaticResource Tile}" Content="Aurora" GroupName="Scenes"/>
+            <RadioButton x:Name="Scene_picture" Style="{StaticResource Tile}" Content="Your picture" GroupName="Scenes"/>
+          </WrapPanel>
+          <Button x:Name="ChoosePicture" Style="{StaticResource Neon}" Content="Use your own picture" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+          <TextBlock x:Name="PictureNote" Foreground="#FFD98A" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <StackPanel x:Name="DimPart" Margin="0,6,0,0">
+            <TextBlock Text="Darken the picture"/>
+            <Slider x:Name="Dim" Minimum="0" Maximum="0.85" SmallChange="0.05" LargeChange="0.1" IsMoveToPointEnabled="True" Width="300" HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="Darken the picture"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
     <StackPanel x:Name="KeyPage" Grid.Row="1" Grid.RowSpan="2" Margin="36,28,36,0" MaxWidth="640" HorizontalAlignment="Left" Visibility="Collapsed">
       <TextBlock Text="Use your own YouTube key" TextWrapping="Wrap" FontSize="38" FontWeight="Light" Foreground="#B9F9FF"/>
       <TextBlock x:Name="KeyIntro" TextWrapping="Wrap" FontSize="16" Margin="0,8,0,4"/>

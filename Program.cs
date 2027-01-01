@@ -233,6 +233,9 @@ public partial class App
         Get<RadioButton>("CommentsTab").Checked += (s, e) => { Get<Grid>("CommentsPage").Visibility = Visibility.Visible; ShowTotals(); ShowComments(); if (comments == null && key != null && Sets.Any(v => v.Items.Count > 0)) { var ignore = LoadComments(); } };
         Get<RadioButton>("CommentsTab").Unchecked += (s, e) => Get<Grid>("CommentsPage").Visibility = Visibility.Collapsed;
         view = shorts;
+        SetUpSettings();
+        if (args.Contains("--settings")) Get<RadioButton>("SettingsTab").IsChecked = true;
+        if (args.Contains("--startup")) w.WindowState = WindowState.Minimized;
         Get<RadioButton>("SkylineTab").Checked += (s, e) => { view = shorts; Show(); };
         Get<RadioButton>("VideosTab").Checked += (s, e) => { view = videos; Show(); };
         foreach (var v in Sets) v.Items = Data.LoadCache(v);
@@ -290,9 +293,11 @@ public partial class App
         Get<FrameworkElement>("KeyPage").Visibility = keying ? Visibility.Visible : Visibility.Collapsed;
         Get<Button>("Back").Visibility = Data.ChannelId != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "CommentsTab", "CommentsPart" }) Get<FrameworkElement>(n).Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var n in new[] { "Totals", "StreetView", "Bar", "Tabs", "Countdown" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "Bar", "Tabs", "Countdown" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "Totals", "StreetView" }) Get<FrameworkElement>(n).Visibility = on && !OnSettings ? Visibility.Visible : Visibility.Collapsed;
+        Get<FrameworkElement>("SettingsPage").Visibility = on && OnSettings ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("WelcomePage").Visibility = on || keying ? Visibility.Collapsed : Visibility.Visible;
-        if (!on) { if (OnComments) Get<RadioButton>("SkylineTab").IsChecked = true; if (keying) Get<PasswordBox>("KeyBox").Focus(); else Get<TextBox>("ChannelBox").Focus(); }
+        if (!on) { if (OnComments || OnSettings) Get<RadioButton>("SkylineTab").IsChecked = true; if (keying) Get<PasswordBox>("KeyBox").Focus(); else Get<TextBox>("ChannelBox").Focus(); }
     }
 
     // Everyone with the public version shares one daily YouTube allowance, so it asks the API
@@ -413,7 +418,7 @@ public partial class App
         var c = Get<Canvas>("Floor"); double wd = c.ActualWidth, h = c.ActualHeight;
         c.Children.Clear();
         Action<double, double, double, double> line = (x1, y1, x2, y2) =>
-            c.Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = Hex("#FF6FD0"), StrokeThickness = 1 });
+            c.Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = Hex(scene.Floor), StrokeThickness = 1 });
         for (int i = -24; i <= 24; i++) line(wd / 2 + i * 48, 0, wd / 2 + i * 190, h);
         for (double y = 7, step = 7; y < h; step *= 1.45, y += step) line(0, y, wd, y);
     }
