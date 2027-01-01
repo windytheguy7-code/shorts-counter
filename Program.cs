@@ -21,6 +21,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using Path = System.Windows.Shapes.Path;
 using System.Windows.Threading;
 using System.Xml.Linq;
 using IOPath = System.IO.Path;
@@ -293,10 +294,11 @@ public partial class App
         Get<FrameworkElement>("KeyPage").Visibility = keying ? Visibility.Visible : Visibility.Collapsed;
         Get<Button>("Back").Visibility = Data.ChannelId != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "CommentsTab", "CommentsPart" }) Get<FrameworkElement>(n).Visibility = key != null ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var n in new[] { "Bar", "Tabs" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var n in new[] { "Bar", "TabsPill" }) Get<FrameworkElement>(n).Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("Totals").Visibility = on && !OnSettings ? Visibility.Visible : Visibility.Collapsed;
         foreach (var n in new[] { "StreetView", "Countdown", "CountdownTrack" }) Get<FrameworkElement>(n).Visibility = on && !OnSettings && !OnComments ? Visibility.Visible : Visibility.Collapsed;
         Get<FrameworkElement>("SettingsPage").Visibility = on && OnSettings ? Visibility.Visible : Visibility.Collapsed;
+        Get<Canvas>("SkyArt").Opacity = on ? 1 : 0.3;   // keep the scenery quiet behind instructions
         Get<FrameworkElement>("WelcomePage").Visibility = on || keying ? Visibility.Collapsed : Visibility.Visible;
         if (!on) { if (OnComments || OnSettings) Get<RadioButton>("SkylineTab").IsChecked = true; if (keying) Get<PasswordBox>("KeyBox").Focus(); else Get<TextBox>("ChannelBox").Focus(); }
     }
@@ -390,9 +392,11 @@ public partial class App
         long max = items.Take(towers).Max(s => s.Views), per = 1;
         int[] steps = { 1, 2, 5 };
         for (int i = 0; max > per * 40; i++) per = steps[(i + 1) % 3] * (long)Math.Pow(10, (i + 1) / 3);
-        Text("Scale", (settings.HideBuildings ? "" : "Each lit window is " + N(per, "view") + ".") + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (items.Count >= Data.FeedLimit ? " It only lists your newest 15 " + view.Unit + "s." : "") : "") + (towers < items.Count ? " Showing your newest 60." : ""));
+        Text("Scale", ((ChartKind != "buildings" ? "" : "Each lit window is " + N(per, "view") + ".") + (key == null ? " YouTube refreshes these numbers about every 15 minutes." + (items.Count >= Data.FeedLimit ? " It only lists your newest 15 " + view.Unit + "s." : "") : "") + (towers < items.Count ? " Showing your newest 60." : "")).Trim());
         foreach (var v in Sets) FindLead(v);
-        for (int i = 0; i < towers; i++) street.Children.Add(House(view, items[i], per, i));
+        bool graph = ChartKind == "graph"; long step = GridStep(max); int lines = (int)Math.Max(1, (max + step - 1) / step);
+        if (graph) street.Children.Add(GraphAxis(step, lines));
+        for (int i = 0; i < towers; i++) street.Children.Add(House(view, items[i], per, i, graph ? GraphBar(view, items[i], i, step, lines) : null));
         view.Lit = true;
     }
 
@@ -424,7 +428,104 @@ public partial class App
         for (double y = 7, step = 7; y < h; step *= 1.45, y += step) line(0, y, wd, y);
     }
 
-    Button House(VideoSet v, Short s, long per, int index)
+    // The bar graph. Bars touch, and every column carries its piece of the grid, so it scrolls as one.
+    static readonly string[] Bars = { "#FF5C6C", "#3FA9FF", "#7CDB8A", "#FFD86B", "#FF8BEF", "#A98BFF" };
+    const double PlotHeight = 190, BarWidth = 136;
+
+    // A round step that gives about five lines, like 0, 500, 1,000, 1,500, 2,000.
+    static long GridStep(long max)
+    {
+        long step = 1; int[] m = { 1, 2, 5 };
+        for (int i = 0; step * 5 < max; i++) step = m[(i + 1) % 3] * (long)Math.Pow(10, (i + 1) / 3);
+        return step;
+    }
+    static string Short_(long n)
+    {
+        return n >= 1000000 ? (n / 1000000.0).ToString("0.#") + "M" : n >= 10000 ? (n / 1000.0).ToString("0.#") + "K" : n.ToString("N0");
+    }
+
+    UIElement GraphAxis(long step, int lines)
+    {
+        var c = new Canvas { Width = 58, Height = PlotHeight + 22 + 230 };
+        for (int i = 0; i <= lines; i++)
+        {
+            var t = new TextBlock { Text = Short_(step * i), Width = 48, TextAlignment = TextAlignment.Right, FontSize = 13, Foreground = Hex("#F4F2FF"), Effect = TextShadow() };
+            Canvas.SetTop(t, 22 + PlotHeight - PlotHeight * i / lines - (i == 0 ? 17 : 8)); c.Children.Add(t);
+        }
+        c.Children.Add(new Line { X1 = 57, X2 = 57, Y1 = 16, Y2 = 22 + PlotHeight, Stroke = Hex("#F4F2FF"), StrokeThickness = 1.5 });
+        return c;
+    }
+
+    FrameworkElement GraphBar(VideoSet v, Short s, int index, long step, int lines)
+    {
+        var c = new Canvas { Width = BarWidth, Height = PlotHeight + 22 };
+        for (int i = 1; i <= lines; i++) c.Children.Add(new Line { X1 = 0, X2 = BarWidth, Y1 = 22 + PlotHeight - PlotHeight * i / lines, Y2 = 22 + PlotHeight - PlotHeight * i / lines, Stroke = Hex("#55FFFFFF"), StrokeThickness = 1 });
+        string light = LightOf(v); Color color = light == "rainbow" ? Rgb(Bars[index % Bars.Length]) : Rgb(light), low = color;
+        double dark = light != "rainbow" && index % 2 == 1 ? 0.62 : 0.8;   // one color still needs to show where each bar ends
+        if (light != "rainbow" && index % 2 == 1) color = Color.FromRgb((byte)(color.R * 0.8), (byte)(color.G * 0.8), (byte)(color.B * 0.8));
+        low = Color.FromRgb((byte)(low.R * dark), (byte)(low.G * dark), (byte)(low.B * dark));
+        double tall = s.Views == 0 ? 0 : Math.Max(3, PlotHeight * s.Views / (step * (double)lines));
+        var bar = new Rectangle { Width = BarWidth, Height = tall, Fill = new LinearGradientBrush(color, low, 90), RenderTransformOrigin = new Point(0, 1), RenderTransform = new ScaleTransform(1, 1) };
+        Canvas.SetTop(bar, 22 + PlotHeight - tall); c.Children.Add(bar);
+        if (motion && !v.Lit)
+            bar.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(650)) { BeginTime = TimeSpan.FromMilliseconds(Math.Min(index, 10) * 70), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        return c;
+    }
+
+    // The two looks differ here, in the totals, and in the comments.
+    static FrameworkElement ClassicTower(UIElement grid)
+    {
+        var building = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Width = 96 };
+        building.Children.Add(new Rectangle { Width = 2, Height = 22, Fill = Hex("#FF7FD6"), Margin = new Thickness(0, 0, 24, 0), HorizontalAlignment = HorizontalAlignment.Right });
+        building.Children.Add(new Polygon
+        {
+            Points = new PointCollection { new Point(0.5, 18), new Point(0.5, 12), new Point(58, 0.5), new Point(95.5, 0.5), new Point(95.5, 18) },
+            Fill = Hex("#150A3C"), Stroke = Hex("#FF7FD6"), StrokeThickness = 1
+        });
+        building.Children.Add(new Border { Background = Hex("#150A3C"), BorderBrush = Hex("#FF7FD6"), BorderThickness = new Thickness(1, 0, 1, 0), Child = grid });
+        return building;
+    }
+
+    static FrameworkElement CityTower(VideoSet v, Short s, FrameworkElement grid, int rows)
+    {
+        double tall = rows * 16 + 14, top = 46;
+        var building = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, Width = 102, Height = tall + top };
+        Brush wall = new LinearGradientBrush(Rgb("#2A1670"), Rgb("#10072F"), 90), edge = Hex("#FF7FD6");
+        Action<string, Brush> shape = (pts, fill) => building.Children.Add(new Polygon { Points = PointCollection.Parse(pts), Fill = fill, Stroke = edge, StrokeThickness = 1, StrokeLineJoin = PenLineJoin.Round });
+        Func<double, string> f = z => z.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string y = f(top), ys = f(top - 9), bottom = f(tall + top);
+        int kind = (int)(s.Id.Aggregate(7u, (h, ch) => h * 31 + ch) % 4);
+        if (kind == 0) { shape("20,34 62,34 62," + y + " 20," + y, wall); shape("62,34 72,28 72,40 62," + y, Hex("#3B1F8A")); shape("20,34 30,28 72,28 62,34", Hex("#4A2AA6")); }
+        if (kind == 1) { shape("41,6 46," + f(top - 5) + " 36," + f(top - 5), wall); }
+        if (kind == 2) { building.Children.Add(new Path { Data = Geometry.Parse("M 14," + f(top - 3) + " A 30,26 0 0 1 74," + f(top - 3) + " Z"), Fill = wall, Stroke = edge, StrokeThickness = 1 }); }
+        if (kind == 3) { building.Children.Add(new Line { X1 = 24, X2 = 24, Y1 = 14, Y2 = top - 3, Stroke = edge, StrokeThickness = 2 }); building.Children.Add(new Line { X1 = 34, X2 = 34, Y1 = 24, Y2 = top - 3, Stroke = edge, StrokeThickness = 2 }); var lamp = new Ellipse { Width = 6, Height = 6, Fill = Hex("#FF5C7A"), Effect = new DropShadowEffect { Color = Rgb("#FF5C7A"), BlurRadius = 12, ShadowDepth = 0 } }; Canvas.SetLeft(lamp, 21); Canvas.SetTop(lamp, 9); building.Children.Add(lamp); }
+        shape("0," + y + " 14," + ys + " 98," + ys + " 84," + y, Hex("#4A2AA6"));
+        shape("84," + y + " 98," + ys + " 98," + bottom + " 84," + bottom, new LinearGradientBrush(Rgb("#3B1F8A"), Rgb("#1A0B48"), 90));
+        shape("0," + y + " 84," + y + " 84," + bottom + " 0," + bottom, wall);
+        grid.Margin = new Thickness(8, 8, 8, 6); Canvas.SetTop(grid, top); building.Children.Add(grid);
+        return building;
+    }
+
+    static void ClassicWords(StackPanel words, Short s)
+    {
+        words.Children.Add(new TextBlock { Text = N(s.Views, "view"), Foreground = Hex("#B9F9FF"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+        words.Children.Add(new TextBlock { Text = N(s.Likes, "like"), Foreground = Hex("#FF9ADB"), Margin = new Thickness(0, 3, 0, 0) });
+        if (s.Comments != null) words.Children.Add(new TextBlock { Text = N(s.Comments, "comment"), Foreground = Hex("#FFD98A"), Margin = new Thickness(0, 3, 0, 0) });
+    }
+
+    static void CityWords(StackPanel words, Short s)
+    {
+        words.Children.Add(new TextBlock { Text = s.Views.ToString("N0"), Foreground = Hex("#B9F9FF"), FontSize = 26, FontWeight = FontWeights.Light, Margin = new Thickness(0, 6, 0, 0) });
+        words.Children.Add(new TextBlock { Text = s.Views == 1 ? "view" : "views", FontSize = 13, Margin = new Thickness(0, -2, 0, 0) });
+        var stats = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
+        Action<string, long?, string> stat = (glyph, n, color) => { if (n == null) return;
+            stats.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = Hex(color), Margin = new Thickness(0, 3, 5, 0) });
+            stats.Children.Add(new TextBlock { Text = n.Value.ToString("N0"), FontSize = 15, Foreground = Hex(color), Margin = new Thickness(0, 0, 14, 0) }); };
+        stat("\uEB52", s.Likes, "#FF9ADB"); stat("\uE8BD", s.Comments, "#FFD98A");
+        words.Children.Add(stats);
+    }
+
+    Button House(VideoSet v, Short s, long per, int index, FrameworkElement bar)
     {
         string lightColor = LightOf(v);
         int on = (int)((s.Views + per - 1) / per), rows = Math.Max(1, (on + 3) / 4);
@@ -448,19 +549,12 @@ public partial class App
         // Blur is costly, so only the newest towers glow.
         if (index < 30) grid.Effect = new DropShadowEffect { Color = lightColor == v.Light ? Rgb(v.Glow) : lightColor == "rainbow" ? Rgb("#B48CFF") : Rgb(lightColor), BlurRadius = 12, ShadowDepth = 0 };
 
-        var building = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Width = 96 };
-        building.Children.Add(new Rectangle { Width = 2, Height = 22, Fill = Hex("#FF7FD6"), Margin = new Thickness(0, 0, 24, 0), HorizontalAlignment = HorizontalAlignment.Right });
-        building.Children.Add(new Polygon
-        {
-            Points = new PointCollection { new Point(0.5, 18), new Point(0.5, 12), new Point(58, 0.5), new Point(95.5, 0.5), new Point(95.5, 18) },
-            Fill = Hex("#150A3C"), Stroke = Hex("#FF7FD6"), StrokeThickness = 1
-        });
-        building.Children.Add(new Border { Background = Hex("#150A3C"), BorderBrush = Hex("#FF7FD6"), BorderThickness = new Thickness(1, 0, 1, 0), Child = grid });
+        FrameworkElement building = bar != null ? bar : CityLook ? CityTower(v, s, grid, rows) : ClassicTower(grid);
 
         // Wet-street reflection: the bottom of the tower, flipped and faded out.
         var mirror = new Rectangle
         {
-            Width = 96, Height = 34, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
+            Width = CityLook ? 102 : 96, Height = 34, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
             Fill = new VisualBrush(building) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Bottom },
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, -1),
             OpacityMask = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(130, 0, 0, 0), 90)
@@ -468,16 +562,15 @@ public partial class App
 
         string title = ShortTitle(s.Title, v.Lead);
         var info = new StackPanel { Height = 230 };
-        if (!settings.HideBuildings) info.Children.Add(mirror); else info.Children.Add(new Border { Height = 34 });
+        if (ChartKind == "buildings") info.Children.Add(mirror); else info.Children.Add(new Border { Height = bar != null ? 6 : 34 });
         var words = new StackPanel { Effect = index < 30 ? TextShadow() : null };
         info.Children.Add(words);
-        words.Children.Add(new TextBlock { Text = N(s.Views, "view"), Foreground = Hex("#B9F9FF"), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
-        words.Children.Add(new TextBlock { Text = N(s.Likes, "like"), Foreground = Hex("#FF9ADB"), Margin = new Thickness(0, 3, 0, 0) });
-        if (s.Comments != null) words.Children.Add(new TextBlock { Text = N(s.Comments, "comment"), Foreground = Hex("#FFD98A"), Margin = new Thickness(0, 3, 0, 0) });
+        if (CityLook) CityWords(words, s); else ClassicWords(words, s);
         words.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 70, FontSize = 13, Margin = new Thickness(0, 8, 0, 0) });
 
         var col = new StackPanel { Width = 122, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Bottom };
-        if (!settings.HideBuildings) col.Children.Add(building);
+        if (bar != null) { col.Width = BarWidth; col.Margin = new Thickness(0); words.Margin = new Thickness(8, 0, 6, 0); }
+        if (ChartKind != "none") col.Children.Add(building);
         col.Children.Add(info);
         var b = new Button { Style = (Style)w.FindResource("House"), Content = col, ToolTip = "Watch: " + s.Title, VerticalAlignment = VerticalAlignment.Bottom };
         AutomationProperties.SetName(b, s.Title + ", " + N(s.Views, "view") + ", " + N(s.Likes, "like"));

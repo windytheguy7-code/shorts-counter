@@ -12,7 +12,7 @@ The numbers come from YouTube's public feed, which covers your newest 15 Shorts 
 
 For steadier numbers, click **Add a key** and follow the steps to make your own free YouTube key. That also adds comments and counts everything on the channel.
 
-In **Settings** you can have it open with your PC and change the background to another scene or your own picture, hide the buildings, and pick the color of the lights.
+In **Settings** you can have it open with your PC and change the background to another scene or your own picture, pick the Classic or Neon city look, show views as buildings or a bar graph, and choose the colors.
 
 It only shows what is already public on YouTube. See the [privacy policy](PRIVACY.md).
 

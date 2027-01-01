@@ -58,7 +58,10 @@ public partial class App
         foreach (var c in comments) list.Children.Add(Thread(c));
     }
 
-    UIElement Body(Comment c, string about)
+    static readonly string[] Faces = { "#6FF3FF", "#FF7FD6", "#FFD27A", "#7CFF9B", "#B48CFF", "#FF8E6B" };
+    UIElement Body(Comment c, string about) { return CityLook ? Bubble(c, about) : ClassicBody(c, about); }
+
+    UIElement ClassicBody(Comment c, string about)
     {
         bool mine = c.AuthorChannel == Data.ChannelId;
         var p = new StackPanel();
@@ -73,6 +76,24 @@ public partial class App
         return p;
     }
 
+    UIElement Bubble(Comment c, string about)
+    {
+        bool mine = c.AuthorChannel == Data.ChannelId; string name = mine ? "You" : c.Author;
+        string color = mine ? "#FF7FD6" : Faces[(int)(c.Author.Aggregate(5u, (h, ch) => h * 31 + ch) % 6)];
+        var inside = new StackPanel(); var head = new WrapPanel();
+        var who = Line(name, color, 15); who.FontWeight = FontWeights.SemiBold; who.Margin = new Thickness(0, 0, 10, 0);
+        head.Children.Add(who); head.Children.Add(Line(Ago(c.Published) + (about == null ? "" : " on " + about), "#C9C0F2", 13)); inside.Children.Add(head);
+        var text = Line(c.Text, "#FFFFFF", 17); text.Margin = new Thickness(0, 5, 0, 0); inside.Children.Add(text);
+        if (c.Likes > 0) { var l = Line(N(c.Likes, "like"), "#FF9ADB", 13); l.Margin = new Thickness(0, 5, 0, 0); inside.Children.Add(l); }
+        var bubble = new Border { Background = Hex(mine ? "#B3561A5C" : "#B3241560"), BorderBrush = Hex("#40FFFFFF"), BorderThickness = new Thickness(1), CornerRadius = mine ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(16, 11, 18, 12), MaxWidth = 560, Child = inside };
+        var face = new Grid { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Top, Margin = mine ? new Thickness(12, 0, 0, 0) : new Thickness(0, 0, 12, 0) };
+        face.Children.Add(new System.Windows.Shapes.Ellipse { Fill = Hex(color) });
+        face.Children.Add(new TextBlock { Text = name.TrimStart('@').Substring(0, 1).ToUpper(), Foreground = Hex("#0B0726"), FontSize = 19, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+        if (mine) { p.Children.Add(bubble); p.Children.Add(face); } else { p.Children.Add(face); p.Children.Add(bubble); }
+        return p;
+    }
+
     UIElement Thread(Comment c)
     {
         var p = new StackPanel { Margin = new Thickness(0, 0, 0, 30) };
@@ -80,11 +101,12 @@ public partial class App
         var about = from == null ? null : from.Items.First(s => s.Id == c.VideoId);
         p.Children.Add(Body(c, about == null ? null : ShortTitle(about.Title, from.Lead)));
         foreach (var r in c.Replies)
-            p.Children.Add(new Border { BorderBrush = Hex("#664FD0"), BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(14, 0, 0, 0), Margin = new Thickness(6, 12, 0, 0), Child = Body(r, null) });
+            if (CityLook) p.Children.Add(new Border { Margin = new Thickness(52, 12, 0, 0), Child = Body(r, null) });
+            else p.Children.Add(new Border { BorderBrush = Hex("#664FD0"), BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(14, 0, 0, 0), Margin = new Thickness(6, 12, 0, 0), Child = Body(r, null) });
 
         var slot = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         p.Children.Add(slot);
-        var row = new WrapPanel { Margin = new Thickness(-6, 0, 0, 0) };
+        var row = new WrapPanel { Margin = new Thickness(CityLook ? 50 : -6, 0, 0, 0) };
         var open = Action(c.ReplyCount > c.Replies.Count ? "See all " + N(c.ReplyCount, "reply").Replace("replys", "replies") + " on YouTube" : "Open on YouTube");
         open.Click += (s, e) => Process.Start("https://www.youtube.com/watch?v=" + Uri.EscapeDataString(c.VideoId) + "&lc=" + Uri.EscapeDataString(c.Id));
         row.Children.Add(open);
