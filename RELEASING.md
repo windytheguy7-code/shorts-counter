@@ -1,8 +1,8 @@
 # Releasing
 
-## Once
+## Optional: comments for everyone
 
-Save a YouTube Data API v3 key here as `api-key.txt`. Git ignores it. It gets built into the exe so people can use the app without a key of their own.
+Releases work without a key, but then only views and likes show. To add comments and a more reliable source, save a YouTube Data API v3 key here as `api-key.txt`. Git ignores it. It gets built into the exe so people can use the app without a key of their own.
 
 Anyone determined can pull the key out of the exe, so use a key made only for this app and restrict it to **YouTube Data API v3**. If someone misuses it, delete it in Google Cloud and release a version with a new one. Never use a key from a project with billing or other services you care about.
 

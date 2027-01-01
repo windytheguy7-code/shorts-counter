@@ -4,7 +4,7 @@ Last updated 1 January 2027.
 
 Shorts Counter runs on your PC. It has no server, and its developer never receives your data.
 
-**What it reads.** Public information about the channel you enter: the titles, dates, views, likes and comment counts of its Shorts, and the comments on them. There is no sign-in, and it cannot see or change anything private.
+**What it reads.** Public information about the channel you enter: the titles, dates, views and likes of its Shorts. If the copy you use has a YouTube key, it also reads comments. There is no sign-in, and it cannot see or change anything private.
 
 **What it keeps.** The channel ID you entered and the latest Shorts numbers, in `%LOCALAPPDATA%\ShortsCounter`. Comments are not saved.
 

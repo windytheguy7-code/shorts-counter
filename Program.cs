@@ -180,7 +180,7 @@ public partial class App
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     List<Short> shorts = Data.LoadCache();
     string key = Data.Start();   // null = public numbers only, without comments
-    bool choosing;
+    bool choosing, loaded;   // loaded = YouTube has answered for this channel
     string message = "Getting your numbers";
     DateTime next = DateTime.MinValue, nextApi = DateTime.MinValue, lastApi = DateTime.MinValue;
     DateTime last = DateTime.Now;
@@ -293,6 +293,7 @@ public partial class App
             if (channel != Data.ChannelId) { busy = false; Get<Button>("Refresh").IsEnabled = true; nextApi = DateTime.MinValue; await Update(true); return; }
             shorts = got.OrderByDescending(s => s.Published).ToList();
             Data.SaveCache(shorts);
+            loaded = true;
             Show();
             if (live && (!Data.Shared || Get<RadioButton>("CommentsTab").IsChecked == true)) await LoadComments(); else { if (problem != null) commentProblem = problem; ShowComments(); }
             message = problem ?? "Updated at " + DateTime.Now.ToString("t") + ".";
@@ -318,6 +319,12 @@ public partial class App
 
     void Show()
     {
+        if (!loaded && shorts.Count == 0)   // unknown is not the same as zero
+        {
+            foreach (var n in new[] { "Views", "Likes", "Comments" }) Text(n, "…");
+            Text("ViewsLabel", "views"); Text("Scale", ""); Get<StackPanel>("Street").Children.Clear();
+            return;
+        }
         Count("Views", shorts.Sum(s => s.Views));
         Text("ViewsLabel", "views on " + N(shorts.Count, "Short"));
         Count("Likes", shorts.Sum(s => s.Likes ?? 0));

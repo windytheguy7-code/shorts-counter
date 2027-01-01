@@ -104,7 +104,7 @@ public partial class App
         go.IsEnabled = true; note.Text = ""; choosing = false;
         if (before != Data.ChannelId)
         {
-            shorts = new List<Short>(); Data.ClearCache(); shown.Clear(); lit = false;
+            shorts = new List<Short>(); Data.ClearCache(); shown.Clear(); lit = loaded = false;
             comments = null; commentProblem = null;
             nextApi = lastApi = DateTime.MinValue; message = "Getting your numbers";
             Show(); ShowComments();

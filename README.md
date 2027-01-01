@@ -1,12 +1,14 @@
 # Shorts Counter
 
-A Windows app that turns your YouTube Shorts into a neon city. Every Short is a tower, and every lit window is views. It keeps your total views, likes and comments up to date, and lists your newest comments.
+A Windows app that turns your YouTube Shorts into a neon city. Every Short is a tower, and every lit window is views. It keeps your total views and likes up to date while it's open.
 
 ## Get it
 
-Download `ShortsCounter.exe` from the [latest release](https://github.com/windytheguy7-code/shorts-counter/releases/latest), run it, and paste your channel link. There is no sign-in. It needs Windows 10 or 11 and nothing else. If there is no release yet, the public version isn't ready.
+Download `ShortsCounter.exe` from the [latest release](https://github.com/windytheguy7-code/shorts-counter/releases/latest), run it, and paste your channel link. There is no sign-in. It needs Windows 10 or 11 and nothing else.
 
 The button at the top of the window checks for updates and installs them.
+
+The numbers come from YouTube's public feed, which covers your newest 15 Shorts, refreshes about every 15 minutes, and is sometimes down. The app keeps your last numbers and tries again by itself.
 
 It only shows what is already public on YouTube. See the [privacy policy](PRIVACY.md).
 
