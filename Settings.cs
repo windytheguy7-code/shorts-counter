@@ -91,7 +91,19 @@ public static class Startup
             }
         }
     }
-    public static void FixPath() { try { if (On) On = true; } catch (Exception) { } }   // the exe may have been moved
+    // Follows the app when it has been moved. Another copy never takes the entry over while the first one still exists.
+    public static void FixPath()
+    {
+        try
+        {
+            string now;
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) now = k == null ? null : k.GetValue(Name) as string;
+            if (now == null || now == Command) return;
+            var m = System.Text.RegularExpressions.Regex.Match(now, "^\"([^\"]+)\"");
+            if (!m.Success || !File.Exists(m.Groups[1].Value)) On = true;
+        }
+        catch (Exception) { }
+    }
 }
 
 public class Scene { public string Id, Floor; public string[] Sky, Ground; }
